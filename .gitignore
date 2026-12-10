@@ -1,0 +1,7 @@
+.env
+keys.txt
+keys_used.txt
+orders.json
+__pycache__/
+*.pyc
+.venv/
