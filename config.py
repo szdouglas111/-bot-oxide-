@@ -11,7 +11,7 @@ ADMIN_TELEGRAM_ID = os.environ.get("ADMIN_TELEGRAM_ID", "")
 MP_WEBHOOK_URL = os.environ.get("MP_WEBHOOK_URL", "")
 # URL pública do webhook, ex.: https://seu-servidor.com/webhook/mercadopago
 WEBHOOK_HOST = os.environ.get("WEBHOOK_HOST", "0.0.0.0")
-WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT", "5000"))
+WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT") or os.environ.get("PORT", "5000"))
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 KEYS_FILE = os.path.join(BASE_DIR, "keys.txt")
