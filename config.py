@@ -1,0 +1,73 @@
+"""Configuração do bot O ÚLTIMO OXIDE.
+
+Nenhum token ou segredo fica neste arquivo.
+Tudo vem de variáveis de ambiente (ver .env.example).
+"""
+import os
+
+TELEGRAM_BOT_TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+MERCADO_PAGO_ACCESS_TOKEN = os.environ.get("MERCADO_PAGO_ACCESS_TOKEN", "")
+ADMIN_TELEGRAM_ID = os.environ.get("ADMIN_TELEGRAM_ID", "")
+MP_WEBHOOK_URL = os.environ.get("MP_WEBHOOK_URL", "")
+# URL pública do webhook, ex.: https://seu-servidor.com/webhook/mercadopago
+WEBHOOK_HOST = os.environ.get("WEBHOOK_HOST", "0.0.0.0")
+WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT", "5000"))
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+KEYS_FILE = os.path.join(BASE_DIR, "keys.txt")
+KEYS_USED_FILE = os.path.join(BASE_DIR, "keys_used.txt")
+ORDERS_FILE = os.path.join(BASE_DIR, "orders.json")
+
+# Planos — lista de preços enviada por Douglas em 2026-12-10.
+# "teste" é a primeira compra para testar, R$ 25.
+PLANS = {
+    "teste": {
+        "label": "Primeira compra para testar",
+        "duration": "teste",
+        "price": 25.00,
+    },
+    "24h": {
+        "label": "24 horas",
+        "duration": "24h",
+        "price": 35.00,
+    },
+    "7d": {
+        "label": "7 dias",
+        "duration": "7 dias",
+        "price": 99.00,
+    },
+    "15d": {
+        "label": "15 dias",
+        "duration": "15 dias",
+        "price": 145.00,
+    },
+    "30d": {
+        "label": "30 dias",
+        "duration": "30 dias",
+        "price": 190.00,
+    },
+}
+
+REFERRAL_NOTE = "A cada 2 indicações você ganha desconto! Fale com o suporte para resgatar."
+
+
+def is_admin(telegram_id: int) -> bool:
+    """Douglas é o único admin. ADMIN_TELEGRAM_ID vem do ambiente."""
+    if not ADMIN_TELEGRAM_ID:
+        return False
+    try:
+        return int(ADMIN_TELEGRAM_ID) == int(telegram_id)
+    except (TypeError, ValueError):
+        return False
+
+
+def validate_config() -> list[str]:
+    """Retorna a lista de variáveis obrigatórias que estão faltando."""
+    missing = []
+    if not TELEGRAM_BOT_TOKEN:
+        missing.append("TELEGRAM_BOT_TOKEN")
+    if not MERCADO_PAGO_ACCESS_TOKEN:
+        missing.append("MERCADO_PAGO_ACCESS_TOKEN")
+    if not ADMIN_TELEGRAM_ID:
+        missing.append("ADMIN_TELEGRAM_ID")
+    return missing
