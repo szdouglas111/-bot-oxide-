@@ -1,0 +1,107 @@
+"""Webhook do Mercado Pago (Flask).
+
+O Mercado Pago chama POST /webhook/mercadopago quando o status de
+um pagamento muda. Aqui confirmamos o pagamento na API do Mercado
+Pago e, se aprovado, entregamos a key automaticamente no Telegram.
+
+Rodar: python webhook.py
+Depois, configure MP_WEBHOOK_URL com a URL pública deste servidor,
+ex.: https://seu-servidor.com/webhook/mercadopago
+
+ATENÇÃO: este servidor precisa estar acessível na internet pública
+para o Mercado Pago conseguir chamar. Em produção, use HTTPS e um
+servidor sempre ligado (VPS, Render, Railway etc.) — não basta
+rodar no celular ou no computador de casa sem expor a porta.
+"""
+import logging
+
+import requests
+from flask import Flask, jsonify, request
+
+import keys_store
+import orders_store
+from config import (PLANS, TELEGRAM_BOT_TOKEN, WEBHOOK_HOST, WEBHOOK_PORT)
+from payments import get_payment
+
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("webhook")
+
+app = Flask(__name__)
+
+
+def send_telegram_message(chat_id: int, text: str) -> None:
+    """Envia uma mensagem via API do Telegram (sem o bot em polling)."""
+    url = f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage"
+    resp = requests.post(url, json={"chat_id": chat_id, "text": text,
+                                    "parse_mode": "Markdown"}, timeout=30)
+    resp.raise_for_status()
+
+
+def deliver_key(order: dict) -> None:
+    """Entrega uma key do estoque e marca o pedido como entregue."""
+    key = keys_store.pop_key(order["order_id"], order["telegram_id"])
+    plan = PLANS.get(order["plan_id"], {})
+    if not key:
+        orders_store.update_order(order["order_id"], status="out_of_stock")
+        send_telegram_message(
+            order["telegram_id"],
+            "⚠️ Pagamento confirmado, mas estamos sem keys em estoque "
+            "no momento. O suporte vai te enviar sua key manualmente. "
+            f"Pedido: {order['order_id']}")
+        log.warning("Pagamento aprovado sem estoque: %s", order["order_id"])
+        return
+    orders_store.update_order(order["order_id"], status="delivered", key=key)
+    send_telegram_message(
+        order["telegram_id"],
+        f"✅ Pagamento confirmado! Pedido {order['order_id']}\n"
+        f"Plano: {plan.get('label', order['plan_id'])}\n\n"
+        f"Sua key:\n`{key}`\n\n"
+        "Guarde sua key com cuidado e não compartilhe com ninguém.")
+    log.info("Key entregue: pedido %s", order["order_id"])
+
+
+@app.route("/webhook/mercadopago", methods=["POST"])
+def mercadopago_webhook():
+    data = request.get_json(silent=True) or {}
+    log.info("Webhook recebido: %s", data)
+
+    # O Mercado Pago envia {"type": "payment", "data": {"id": 123}}
+    # (em versões antigas, "topic": "payment" e "id").
+    mp_payment_id = None
+    if data.get("type") == "payment":
+        mp_payment_id = (data.get("data") or {}).get("id")
+    elif data.get("topic") == "payment":
+        mp_payment_id = data.get("id")
+    if not mp_payment_id:
+        return jsonify({"ok": True, "ignored": True}), 200
+
+    order = orders_store.find_by_mp_payment_id(int(mp_payment_id))
+    if not order:
+        log.warning("Pagamento %s sem pedido conhecido", mp_payment_id)
+        return jsonify({"ok": True, "unknown_order": True}), 200
+    if order["status"] == "delivered":
+        return jsonify({"ok": True, "already_delivered": True}), 200
+
+    try:
+        payment = get_payment(int(mp_payment_id))
+    except requests.HTTPError:
+        log.exception("Falha ao consultar pagamento %s", mp_payment_id)
+        return jsonify({"ok": False}), 502
+
+    status = payment.get("status")
+    log.info("Pagamento %s status=%s pedido=%s",
+             mp_payment_id, status, order["order_id"])
+    if status == "approved":
+        orders_store.update_order(order["order_id"], status="paid")
+        deliver_key(orders_store.get_order(order["order_id"]))
+    return jsonify({"ok": True}), 200
+
+
+@app.route("/health", methods=["GET"])
+def health():
+    return jsonify({"ok": True, "bot": "oultimooxide"}), 200
+
+
+if __name__ == "__main__":
+    app.run(host=WEBHOOK_HOST, port=WEBHOOK_PORT)
