@@ -1,0 +1,195 @@
+"""Bot de vendas O ÚLTIMO OXIDE (@oultimooxide_bot).
+
+Fluxo:
+  /start -> mostra os planos (botões)
+  cliente escolhe um plano -> bot cria o Pix no Mercado Pago
+  (copia e cola + QR code) e aguarda o pagamento
+  webhook do Mercado Pago confirma -> bot envia a key automaticamente
+
+Rodar: python bot.py   (com as variáveis de ambiente do .env.example)
+O webhook (webhook.py) precisa rodar junto, com URL pública.
+"""
+import base64
+import io
+import logging
+
+import requests
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
+                          ContextTypes)
+
+import keys_store
+import orders_store
+from config import PLANS, REFERRAL_NOTE, is_admin, validate_config
+from payments import create_pix_payment, extract_pix_data
+
+logging.basicConfig(level=logging.INFO,
+                    format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+log = logging.getLogger("oultimooxide")
+
+
+def plans_keyboard() -> InlineKeyboardMarkup:
+    buttons = [
+        [InlineKeyboardButton(
+            f"{p['label']} — R$ {p['price']:.2f}".replace(".", ","),
+            callback_data=f"plan:{plan_id}")]
+        for plan_id, p in PLANS.items()
+    ]
+    buttons.append([InlineKeyboardButton("❓ Suporte", callback_data="support")])
+    return InlineKeyboardMarkup(buttons)
+
+
+def welcome_text() -> str:
+    lines = [
+        "🎮 *O ÚLTIMO OXIDE* | Vendas, novidades e suporte.",
+        "Atendimento rápido para nossos clientes!",
+        "",
+        "Escolha um plano para comprar sua key do Oxide:",
+        "",
+        f"🎁 {REFERRAL_NOTE}",
+        "",
+        "Pagamento via Pix (Mercado Pago). Após a confirmação, "
+        "a key chega aqui automaticamente.",
+    ]
+    return "\n".join(lines)
+
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        welcome_text(), reply_markup=plans_keyboard(), parse_mode="Markdown")
+
+
+async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "Use /start para ver os planos.\n"
+        "Use /meuspedidos para ver seus pedidos.\n"
+        "Dúvidas? Fale com o suporte pelo botão no /start.")
+
+
+async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    orders = orders_store.list_orders_for_user(update.effective_user.id)
+    if not orders:
+        await update.message.reply_text("Você ainda não tem pedidos.")
+        return
+    lines = []
+    for o in orders[-10:]:
+        plan = PLANS.get(o["plan_id"], {})
+        lines.append(
+            f"• {o['order_id']} — {plan.get('label', o['plan_id'])} — "
+            f"R$ {o['price']:.2f}".replace(".", ",") + f" — {o['status']}")
+    await update.message.reply_text("\n".join(lines))
+
+
+async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    query = update.callback_query
+    await query.answer()
+    user = query.from_user
+
+    if query.data == "support":
+        await query.message.reply_text(
+            "Para suporte, fale com o administrador do bot. "
+            "Se tiver um pedido, informe o código dele (ex.: OX-XXXXXXXXXX).")
+        return
+
+    plan_id = query.data.split(":", 1)[1]
+    plan = PLANS.get(plan_id)
+    if not plan:
+        await query.message.reply_text("Plano não encontrado. Use /start.")
+        return
+
+    if keys_store.count_available() == 0:
+        await query.message.reply_text(
+            "No momento estamos sem keys em estoque para este plano. "
+            "Fale com o suporte e tente novamente em breve.")
+        return
+
+    await query.message.reply_text(
+        f"Gerando seu Pix de R$ {plan['price']:.2f}...".replace(".", ","))
+    order = orders_store.create_order(user.id, plan_id, plan["price"])
+    try:
+        payment = create_pix_payment(
+            order_id=order["order_id"],
+            amount=plan["price"],
+            description=f"O ÚLTIMO OXIDE — key {plan['label']} ({order['order_id']})",
+        )
+    except requests.HTTPError as e:
+        log.exception("Mercado Pago recusou o pagamento")
+        await query.message.reply_text(
+            "Não consegui gerar o Pix agora. Tente novamente em instantes "
+            "ou fale com o suporte.")
+        return
+
+    orders_store.update_order(order["order_id"],
+                              mp_payment_id=payment.get("id"))
+    qr_code, qr_b64 = extract_pix_data(payment)
+
+    if qr_b64:
+        photo = io.BytesIO(base64.b64decode(qr_b64))
+        await query.message.reply_photo(
+            photo=photo,
+            caption=f"Plano: {plan['label']} — R$ {plan['price']:.2f}\n"
+                    f"Pedido: {order['order_id']}")
+    text = (
+        f"✅ Pix gerado! Pedido {order['order_id']}\n"
+        f"Plano: {plan['label']} — R$ {plan['price']:.2f}\n\n"
+        "Pague com o Pix copia e cola abaixo. Assim que o pagamento "
+        "for confirmado, sua key chega aqui automaticamente.\n\n"
+        f"`{qr_code or 'código indisponível'}`"
+    )
+    await query.message.reply_text(text, parse_mode="Markdown")
+
+
+# ---------------- Admin (só o Douglas) ----------------
+
+async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador.")
+        return
+    await update.message.reply_text(
+        f"📦 Estoque de keys\n"
+        f"Disponíveis: {keys_store.count_available()}\n"
+        f"Já entregues: {keys_store.count_used()}\n\n"
+        "Para adicionar: /addkey SUA-KEY-AQUI")
+
+
+async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador.")
+        return
+    if not context.args:
+        await update.message.reply_text("Uso: /addkey SUA-KEY-AQUI")
+        return
+    key = " ".join(context.args).strip()
+    if keys_store.add_key(key):
+        await update.message.reply_text(
+            f"Key adicionada. Estoque disponível: {keys_store.count_available()}")
+    else:
+        await update.message.reply_text(
+            "Não consegui adicionar (key vazia ou já estava no estoque).")
+
+
+def main() -> None:
+    missing = validate_config()
+    if missing:
+        log.warning("Variáveis de ambiente faltando: %s "
+                    "(veja o README.md e o .env.example)", ", ".join(missing))
+
+    from config import TELEGRAM_BOT_TOKEN
+    if not TELEGRAM_BOT_TOKEN:
+        raise SystemExit("Defina TELEGRAM_BOT_TOKEN no ambiente. Veja o README.md.")
+
+    app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("ajuda", help_cmd))
+    app.add_handler(CommandHandler("help", help_cmd))
+    app.add_handler(CommandHandler("meuspedidos", my_orders))
+    app.add_handler(CommandHandler("estoque", stock_cmd))
+    app.add_handler(CommandHandler("addkey", addkey_cmd))
+    app.add_handler(CallbackQueryHandler(on_plan_chosen))
+
+    log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
+    app.run_polling()
+
+
+if __name__ == "__main__":
+    main()
