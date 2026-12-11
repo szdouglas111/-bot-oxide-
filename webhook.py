@@ -21,6 +21,7 @@ from flask import Flask, jsonify, request
 import delivery_files
 import keys_store
 import orders_store
+import receipts
 from config import (ADMIN_TELEGRAM_ID, PLANS, TELEGRAM_BOT_TOKEN,
                     WEBHOOK_HOST, WEBHOOK_PORT)
 from payments import get_payment
@@ -96,7 +97,35 @@ def deliver_key(order: dict) -> None:
         f"Sua key:\n`{key}`\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
     send_delivery_files(order["telegram_id"])
+    post_receipt(order)
     log.info("Key entregue: pedido %s", order["order_id"])
+
+
+def post_receipt(order: dict) -> None:
+    """Posta comprovante da venda no tópico marcado pelo admin."""
+    dest = receipts.load()
+    if not dest.get("chat_id"):
+        return
+    plan = PLANS.get(order["plan_id"], {})
+    price = f"{order['price']:.2f}".replace(".", ",")
+    payload = {
+        "chat_id": dest["chat_id"],
+        "text": ("💳 *Comprovante de venda*\n"
+                 f"Plano: {plan.get('label', order['plan_id'])}\n"
+                 f"Valor: R$ {price} via Pix\n"
+                 f"Pedido: {order['order_id']}\n"
+                 "✅ Pagamento confirmado e key entregue automaticamente."),
+        "parse_mode": "Markdown",
+    }
+    if dest.get("message_thread_id"):
+        payload["message_thread_id"] = dest["message_thread_id"]
+    try:
+        resp = requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
+            json=payload, timeout=30)
+        resp.raise_for_status()
+    except requests.HTTPError:
+        log.exception("Falha ao postar comprovante %s", order["order_id"])
 
 
 @app.route("/webhook/mercadopago", methods=["POST"])
