@@ -16,8 +16,9 @@ import logging
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
-                          ContextTypes)
+                          ContextTypes, MessageHandler, filters)
 
+import delivery_files
 import keys_store
 import orders_store
 from config import PLANS, REFERRAL_NOTE, is_admin, validate_config
@@ -192,6 +193,32 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             "Não consegui adicionar (key vazia ou já estava no estoque).")
 
 
+async def delivery_file_cmd(update: Update,
+                            context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin envia APK/vídeo no privado; guardamos o file_id p/ entrega."""
+    if not is_admin(update.effective_user.id):
+        return
+    msg = update.message
+    if msg.video:
+        delivery_files.save_slot("video", msg.video.file_id, "video")
+        slot = "video"
+    elif msg.document:
+        slot = delivery_files.slot_for_name(msg.document.file_name or "")
+        if not slot:
+            await msg.reply_text(
+                "Não reconheci esse arquivo. Envie KernelSU, DirtyFrag, "
+                "root-my-android ou o vídeo de instalação.")
+            return
+        delivery_files.save_slot(slot, msg.document.file_id, "document")
+    else:
+        return
+    done = ", ".join(delivery_files.LABELS[s]
+                     for s in delivery_files.configured_slots())
+    await msg.reply_text(
+        f"✅ {delivery_files.LABELS[slot]} salvo para entrega automática.\n"
+        f"Já configurados: {done}")
+
+
 def main() -> None:
     missing = validate_config()
     if missing:
@@ -209,6 +236,8 @@ def main() -> None:
     app.add_handler(CommandHandler("meuspedidos", my_orders))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
+    app.add_handler(MessageHandler(
+        filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
