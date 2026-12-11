@@ -20,6 +20,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
 
 import delivery_files
 import keys_store
+import receipts
 import orders_store
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE, is_admin,
                     validate_config)
@@ -230,6 +231,17 @@ async def delivery_file_cmd(update: Update,
         f"Já configurados: {done}")
 
 
+async def receipts_here_cmd(update: Update,
+                            context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin marca onde postar comprovantes de venda (tópico do grupo)."""
+    if not is_admin(update.effective_user.id):
+        return
+    msg = update.message
+    receipts.save(msg.chat_id, msg.message_thread_id)
+    await msg.reply_text(
+        "✅ Comprovantes de venda serão postados aqui automaticamente.")
+
+
 def main() -> None:
     missing = validate_config()
     if missing:
@@ -247,6 +259,7 @@ def main() -> None:
     app.add_handler(CommandHandler("meuspedidos", my_orders))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
+    app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
