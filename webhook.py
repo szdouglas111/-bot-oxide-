@@ -18,6 +18,7 @@ import logging
 import requests
 from flask import Flask, jsonify, request
 
+import delivery_files
 import keys_store
 import orders_store
 from config import (PLANS, TELEGRAM_BOT_TOKEN, WEBHOOK_HOST, WEBHOOK_PORT)
@@ -36,6 +37,30 @@ def send_telegram_message(chat_id: int, text: str) -> None:
     resp = requests.post(url, json={"chat_id": chat_id, "text": text,
                                     "parse_mode": "Markdown"}, timeout=30)
     resp.raise_for_status()
+
+
+def send_delivery_files(chat_id: int) -> None:
+    """Envia apps + vídeo de instalação salvos pelo admin (file_id)."""
+    data = delivery_files.load()
+    slots = delivery_files.configured_slots()
+    if not slots:
+        return
+    send_telegram_message(
+        chat_id,
+        "📦 Agora baixe os aplicativos e veja o vídeo de instalação:")
+    for slot in slots:
+        entry = data[slot]
+        method = "sendVideo" if entry.get("kind") == "video" else "sendDocument"
+        field = "video" if entry.get("kind") == "video" else "document"
+        try:
+            resp = requests.post(
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}",
+                json={"chat_id": chat_id, field: entry["file_id"],
+                      "caption": delivery_files.LABELS[slot]},
+                timeout=60)
+            resp.raise_for_status()
+        except requests.HTTPError:
+            log.exception("Falha ao enviar arquivo de entrega %s", slot)
 
 
 def deliver_key(order: dict) -> None:
@@ -59,6 +84,7 @@ def deliver_key(order: dict) -> None:
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
         f"Sua key:\n`{key}`\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
+    send_delivery_files(order["telegram_id"])
     log.info("Key entregue: pedido %s", order["order_id"])
 
 
