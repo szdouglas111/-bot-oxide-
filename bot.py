@@ -21,7 +21,8 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
 import delivery_files
 import keys_store
 import orders_store
-from config import PLANS, REFERRAL_NOTE, is_admin, validate_config
+from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE, is_admin,
+                    validate_config)
 from payments import create_pix_payment, extract_pix_data
 
 logging.basicConfig(level=logging.INFO,
@@ -111,6 +112,16 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
+        if ADMIN_TELEGRAM_ID and not is_admin(user.id):
+            try:
+                await context.bot.send_message(
+                    chat_id=int(ADMIN_TELEGRAM_ID),
+                    text=(f"⚠️ Cliente tentou comprar {plan['label']} "
+                          f"(plano {plan_id}), mas o estoque está zerado. "
+                          f"Cliente: {user.first_name} (id {user.id}). "
+                          f"Adicione keys com /addkey {plan_id} SUA-KEY"))
+            except Exception:
+                log.exception("Falha ao avisar admin sobre estoque zerado")
         return
 
     await query.message.reply_text(
