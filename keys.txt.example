@@ -1,4 +1,6 @@
-# Uma key por linha. Copie para keys.txt e coloque suas keys reais.
+# Uma key por linha, com o plano antes (plano, TAB, key).
+# Planos: teste, 24h, 7d, 15d, 30d
 # Exemplo (NÃO são keys reais):
-# OXIDE-AAAA-1111
-# OXIDE-BBBB-2222
+# teste	OXIDE-AAAA-1111
+# 7d	OXIDE-BBBB-2222
+# 30d	OXIDE-CCCC-3333
