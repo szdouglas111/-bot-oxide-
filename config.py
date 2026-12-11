@@ -14,9 +14,14 @@ WEBHOOK_HOST = os.environ.get("WEBHOOK_HOST", "0.0.0.0")
 WEBHOOK_PORT = int(os.environ.get("WEBHOOK_PORT") or os.environ.get("PORT", "5000"))
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-KEYS_FILE = os.path.join(BASE_DIR, "keys.txt")
-KEYS_USED_FILE = os.path.join(BASE_DIR, "keys_used.txt")
-ORDERS_FILE = os.path.join(BASE_DIR, "orders.json")
+# No Render pago, aponte DATA_DIR para o disco persistente
+# (ex.: DATA_DIR=/var/data) para estoque e pedidos sobreviverem
+# a redeploys e reinícios. Sem DATA_DIR, usa a pasta do código.
+DATA_DIR = os.environ.get("DATA_DIR", "").strip() or BASE_DIR
+os.makedirs(DATA_DIR, exist_ok=True)
+KEYS_FILE = os.path.join(DATA_DIR, "keys.txt")
+KEYS_USED_FILE = os.path.join(DATA_DIR, "keys_used.txt")
+ORDERS_FILE = os.path.join(DATA_DIR, "orders.json")
 
 # Planos — lista de preços enviada por Douglas em 2026-12-10.
 # "teste" é a primeira compra para testar, R$ 25.
