@@ -75,18 +75,22 @@ Douglas transfere para a Caixa Econômica, como já faz hoje.
 ## 3. Estoque de keys
 
 1. Copie o modelo: `cp keys.txt.example keys.txt`
-2. Abra `keys.txt` e coloque **uma key por linha**, sem vírgula
-   nem cabeçalho. Exemplo:
+2. Abra `keys.txt` e coloque **uma key por linha, com o plano antes**
+   (plano, TAB, key). Exemplo:
    ```
-   OXIDE-AAAA-1111
-   OXIDE-BBBB-2222
+   teste	OXIDE-AAAA-1111
+   7d	OXIDE-BBBB-2222
+   30d	OXIDE-CCCC-3333
    ```
+   Planos: `teste`, `24h`, `7d`, `15d`, `30d`. O bot só entrega key
+   do mesmo plano que o cliente comprou.
 3. Quando uma key é entregue, ela sai de `keys.txt` e vai para
    `keys_used.txt` com data, pedido e usuário — nunca é entregue
    duas vezes.
 
 O Douglas também pode adicionar keys sem mexer no arquivo, pelo
-Telegram: `/addkey SUA-KEY-AQUI` (só funciona para o admin).
+Telegram: `/addkey 7d SUA-KEY-AQUI` (só funciona para o admin;
+ troque `7d` pelo plano da key: teste, 24h, 7d, 15d ou 30d).
 Para ver o estoque: `/estoque`.
 
 ## 4. Como rodar
@@ -140,7 +144,7 @@ Depois de publicar, confira:
 | `/meuspedidos` | todos | Lista os pedidos do cliente |
 | `/ajuda` | todos | Ajuda rápida |
 | `/estoque` | só o admin | Quantas keys disponíveis / entregues |
-| `/addkey <key>` | só o admin | Adiciona uma key ao estoque |
+| `/addkey <plano> <key>` | só o admin | Adiciona uma key ao estoque do plano (teste, 24h, 7d, 15d, 30d) |
 
 ## O que ainda falta para ir ao ar
 
