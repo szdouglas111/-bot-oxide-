@@ -3,6 +3,8 @@
 Cria um pagamento Pix e consulta o status de um pagamento.
 Nenhum token fica aqui: o access token vem de MERCADO_PAGO_ACCESS_TOKEN.
 """
+import uuid
+
 import requests
 
 from config import MERCADO_PAGO_ACCESS_TOKEN, MP_WEBHOOK_URL
@@ -14,6 +16,9 @@ def _headers() -> dict:
     return {
         "Authorization": f"Bearer {MERCADO_PAGO_ACCESS_TOKEN}",
         "Content-Type": "application/json",
+        # O Mercado Pago exige esta chave para criar pagamentos;
+        # sem ela a API recusa com HTTP 400.
+        "X-Idempotency-Key": str(uuid.uuid4()),
     }
 
 
