@@ -21,7 +21,8 @@ from flask import Flask, jsonify, request
 import delivery_files
 import keys_store
 import orders_store
-from config import (PLANS, TELEGRAM_BOT_TOKEN, WEBHOOK_HOST, WEBHOOK_PORT)
+from config import (ADMIN_TELEGRAM_ID, PLANS, TELEGRAM_BOT_TOKEN,
+                    WEBHOOK_HOST, WEBHOOK_PORT)
 from payments import get_payment
 
 logging.basicConfig(level=logging.INFO,
@@ -75,6 +76,16 @@ def deliver_key(order: dict) -> None:
             "⚠️ Pagamento confirmado, mas estamos sem keys em estoque "
             "no momento. O suporte vai te enviar sua key manualmente. "
             f"Pedido: {order['order_id']}")
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(
+                    int(ADMIN_TELEGRAM_ID),
+                    f"🚨 Pagamento confirmado SEM estoque! "
+                    f"Pedido {order['order_id']}, plano {order['plan_id']}, "
+                    f"cliente id {order['telegram_id']}. "
+                    "Envie a key manualmente e reponha o estoque.")
+            except requests.HTTPError:
+                log.exception("Falha ao avisar admin sobre venda sem estoque")
         log.warning("Pagamento aprovado sem estoque: %s", order["order_id"])
         return
     orders_store.update_order(order["order_id"], status="delivered", key=key)
