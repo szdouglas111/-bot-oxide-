@@ -32,12 +32,18 @@ log = logging.getLogger("oultimooxide")
 
 
 def plans_keyboard() -> InlineKeyboardMarkup:
-    buttons = [
-        [InlineKeyboardButton(
-            f"{p['label']} — R$ {p['price']:.2f}".replace(".", ","),
-            callback_data=f"plan:{plan_id}")]
-        for plan_id, p in PLANS.items()
-    ]
+    buttons = []
+    for plan_id, p in PLANS.items():
+        price = f"{p['price']:.2f}".replace(".", ",")
+        if plan_id == "teste":
+            label = f"🔑 COMPRAR KEY TESTE 1 DIA · R$ {price}"
+        elif plan_id == "24h":
+            label = f"🔑 COMPRAR KEY DE 24 HORAS · R$ {price}"
+        else:
+            label = f"🔑 COMPRAR KEY DE {p['duration'].upper()} · R$ {price}"
+        buttons.append([InlineKeyboardButton(
+            label, callback_data=f"plan:{plan_id}",
+            api_kwargs={"style": "success"})])
     buttons.append([InlineKeyboardButton("❓ Suporte", callback_data="support")])
     return InlineKeyboardMarkup(buttons)
 
@@ -47,6 +53,7 @@ def welcome_text() -> str:
         "🎮 *O ÚLTIMO OXIDE* | Vendas, novidades e suporte.",
         "Atendimento rápido para nossos clientes!",
         "",
+        "🔑 *KEY ROOT — SÓ PARA DISPOSITIVOS COM ROOT*",
         "Escolha um plano para comprar sua key do Oxide:",
         "",
         f"🎁 {REFERRAL_NOTE}",
