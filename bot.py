@@ -97,6 +97,15 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text("Plano não encontrado. Use /start.")
         return
 
+    if plan_id == "teste":
+        previous = orders_store.list_orders_for_user(user.id)
+        if any(o.get("status") in ("paid", "delivered") for o in previous):
+            await query.message.reply_text(
+                "A primeira compra para testar é só para quem ainda não "
+                "comprou. Como você já comprou, escolha o plano de "
+                "24 horas — R$ 35,00, ou outro plano no /start.")
+            return
+
     if keys_store.count_available(plan_id) == 0:
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
