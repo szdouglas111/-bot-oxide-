@@ -40,7 +40,8 @@ def send_telegram_message(chat_id: int, text: str) -> None:
 
 def deliver_key(order: dict) -> None:
     """Entrega uma key do estoque e marca o pedido como entregue."""
-    key = keys_store.pop_key(order["order_id"], order["telegram_id"])
+    key = keys_store.pop_key(order["order_id"], order["telegram_id"],
+                             order["plan_id"])
     plan = PLANS.get(order["plan_id"], {})
     if not key:
         orders_store.update_order(order["order_id"], status="out_of_stock")
