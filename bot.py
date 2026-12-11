@@ -97,7 +97,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text("Plano não encontrado. Use /start.")
         return
 
-    if keys_store.count_available() == 0:
+    if keys_store.count_available(plan_id) == 0:
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
@@ -145,24 +145,39 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
         return
-    await update.message.reply_text(
-        f"📦 Estoque de keys\n"
-        f"Disponíveis: {keys_store.count_available()}\n"
-        f"Já entregues: {keys_store.count_used()}\n\n"
-        "Para adicionar: /addkey SUA-KEY-AQUI")
+    counts = keys_store.count_by_plan()
+    lines = ["📦 Estoque de keys por plano"]
+    for plan_id, plan in PLANS.items():
+        lines.append(f"• {plan_id} ({plan['label']}): {counts[plan_id]}")
+    lines.append(f"Já entregues: {keys_store.count_used()}")
+    lines.append("")
+    lines.append("Para adicionar: /addkey PLANO SUA-KEY-AQUI")
+    lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
+    lines.append("Planos: teste, 24h, 7d, 15d, 30d")
+    await update.message.reply_text("\n".join(lines))
 
 
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
         return
-    if not context.args:
-        await update.message.reply_text("Uso: /addkey SUA-KEY-AQUI")
-        return
-    key = " ".join(context.args).strip()
-    if keys_store.add_key(key):
+    if not context.args or len(context.args) < 2:
         await update.message.reply_text(
-            f"Key adicionada. Estoque disponível: {keys_store.count_available()}")
+            "Uso: /addkey PLANO SUA-KEY-AQUI\n"
+            "Exemplo: /addkey 7d SUA-KEY-AQUI\n"
+            "Planos: teste, 24h, 7d, 15d, 30d")
+        return
+    plan_id = context.args[0].strip().lower()
+    key = " ".join(context.args[1:]).strip()
+    if plan_id not in PLANS:
+        await update.message.reply_text(
+            "Plano não reconhecido. Use um destes: teste, 24h, 7d, 15d, 30d\n"
+            "Exemplo: /addkey 7d SUA-KEY-AQUI")
+        return
+    if keys_store.add_key(plan_id, key):
+        await update.message.reply_text(
+            f"✅ Key de {PLANS[plan_id]['label']} adicionada. "
+            f"Estoque desse plano: {keys_store.count_available(plan_id)}")
     else:
         await update.message.reply_text(
             "Não consegui adicionar (key vazia ou já estava no estoque).")
