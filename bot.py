@@ -250,6 +250,12 @@ async def receipts_here_cmd(update: Update,
         "✅ Comprovantes de venda serão postados aqui automaticamente.")
 
 
+async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    await update.message.reply_text(ai_chat.diagnose())
+
+
 async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
@@ -290,6 +296,7 @@ def main() -> None:
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
+    app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
