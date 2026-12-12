@@ -408,7 +408,11 @@ async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
     msg = update.message
-    if not msg or not msg.text or msg.text.startswith("/"):
+    text_in = (msg.text or msg.caption or "") if msg else ""
+    if not msg or not text_in or text_in.startswith("/"):
+        return
+    if (msg.chat.type == "private" and is_admin(update.effective_user.id)
+            and (msg.document or msg.video)):
         return
     if update.effective_user and update.effective_user.is_bot:
         return
@@ -424,7 +428,7 @@ async def ai_reply(update: Update,
             except Exception:
                 log.exception("Não consegui apagar flood")
             return
-        low_text = msg.text.lower()
+        low_text = text_in.lower()
         link_outro_grupo = bool(re.search(
             r"(t\.me|telegram\.me|telegram\.dog)/", low_text)) \
             and "oultimooxide_bot" not in low_text
@@ -443,30 +447,32 @@ async def ai_reply(update: Update,
             return
     if msg.chat.type != "private":
         me = await context.bot.get_me()
-        mentioned = f"@{me.username}".lower() in msg.text.lower()
+        mentioned = f"@{me.username}".lower() in text_in.lower()
         replied = bool(msg.reply_to_message
                        and msg.reply_to_message.from_user
                        and msg.reply_to_message.from_user.id == me.id)
-        is_question = "?" in msg.text
-        low = msg.text.lower()
+        is_question = "?" in text_in
+        low = text_in.lower()
         keywords = (
             "comprar", "compra", "key", "chave", "preço", "preco", "valor",
             "quanto custa", "pix", "pagamento", "pagar", "ajuda", "erro",
             "não funciona", "nao funciona", "como funciona", "root",
             "atualiza", "update", "ban", "suporte", "buy", "price",
             "how much", "payment", "help", "precio", "comprar key",
-            "indica", "desconto", "referral", "discount",
+            "indica", "desconto", "referral", "discount", "kernel", "sumiu",
+            "travou", "ficou", "fiko", "instalei", "estalei", "não consigo",
+            "nao consigo", "problema", "ajuda", "unban",
         )
         has_keyword = any(k in low for k in keywords)
         if not (mentioned or replied or is_question or has_keyword):
             return
     text = await asyncio.to_thread(
-        ai_chat.answer, update.effective_user.id, msg.text)
+        ai_chat.answer, update.effective_user.id, text_in)
     if text:
         await msg.reply_text(text)
         # Resposta de auto-ban promete "os 2 arquivos logo abaixo":
         # envia Zygisk-Next + spoofer salvos pelo admin, se existirem.
-        joined = (msg.text + " " + text).lower()
+        joined = (text_in + " " + text).lower()
         if any(k in joined for k in (
                 "auto-ban", "auto ban", "autoban", "spoofer",
                 "banimento de aparelho")):
@@ -511,10 +517,10 @@ def main() -> None:
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
+        (filters.TEXT | filters.CAPTION) & ~filters.COMMAND, ai_reply))
+    app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
-    app.add_handler(MessageHandler(
-        filters.TEXT & ~filters.COMMAND, ai_reply))
 
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
     app.run_polling()
