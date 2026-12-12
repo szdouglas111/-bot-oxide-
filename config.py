@@ -54,7 +54,9 @@ PLANS = {
     },
 }
 
-REFERRAL_NOTE = "A cada 2 indicações você ganha desconto! Fale com o suporte para resgatar."
+REFERRAL_NOTE = ("A cada 2 indicações que comprarem, você ganha R$ 10 de "
+                 "desconto na key de 7, 15 ou 30 dias! Pegue seu link "
+                 "com /indicacao.")
 
 
 def is_admin(telegram_id: int) -> bool:
