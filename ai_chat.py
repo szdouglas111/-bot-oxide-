@@ -17,7 +17,9 @@ log = logging.getLogger("oultimooxide.ai")
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
+GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash",
+                    "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 SYSTEM_PROMPT = """Você é o atendente oficial da loja O ÚLTIMO OXIDE no Telegram.
@@ -56,25 +58,52 @@ def ai_enabled() -> bool:
 
 
 def _ask_gemini(question: str) -> str | None:
-    url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
-           f"{GEMINI_MODEL}:generateContent")
-    resp = requests.post(
-        url,
-        headers={"x-goog-api-key": GEMINI_API_KEY,
-                 "Content-Type": "application/json"},
-        json={
-            "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-            "contents": [{"parts": [{"text": question}]}],
-            "generationConfig": {"maxOutputTokens": 400, "temperature": 0.4},
-        },
-        timeout=30,
-    )
-    resp.raise_for_status()
-    data = resp.json()
-    parts = (data.get("candidates", [{}])[0]
-             .get("content", {}).get("parts", []))
-    text = "".join(p.get("text", "") for p in parts).strip()
-    return text or None
+    models = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACKS
+                               if m != GEMINI_MODEL]
+    last_error = None
+    for model in models:
+        url = (f"https://generativelanguage.googleapis.com/v1beta/models/"
+               f"{model}:generateContent")
+        resp = requests.post(
+            url,
+            headers={"x-goog-api-key": GEMINI_API_KEY,
+                     "Content-Type": "application/json"},
+            json={
+                "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                "contents": [{"parts": [{"text": question}]}],
+                "generationConfig": {"maxOutputTokens": 400,
+                                     "temperature": 0.4},
+            },
+            timeout=30,
+        )
+        if resp.status_code == 200:
+            data = resp.json()
+            parts = (data.get("candidates", [{}])[0]
+                     .get("content", {}).get("parts", []))
+            text = "".join(p.get("text", "") for p in parts).strip()
+            if text:
+                return text
+            last_error = f"{model}: resposta vazia"
+            continue
+        last_error = f"{model}: HTTP {resp.status_code} {resp.text[:200]}"
+        log.warning("Gemini falhou: %s", last_error)
+        if resp.status_code in (400, 401, 403):
+            # Chave inválida/sem permissão: trocar de modelo não resolve,
+            # mas tenta os outros mesmo assim por segurança.
+            continue
+    raise RuntimeError(last_error or "Gemini sem resposta")
+
+
+def diagnose() -> str:
+    """Teste rápido para o admin: diz se a IA está ligada e o erro, se houver."""
+    if not ai_enabled():
+        return "IA desligada: falta GEMINI_API_KEY no Render."
+    try:
+        text = _ask_gemini("Responda só: ok") if GEMINI_API_KEY \
+            else _ask_openai("Responda só: ok")
+        return f"IA ligada e respondendo: {text}"
+    except Exception as e:
+        return f"IA ligada, mas com erro: {e}"
 
 
 def _ask_openai(question: str) -> str | None:
