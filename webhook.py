@@ -109,7 +109,8 @@ def deliver_key(order: dict) -> None:
                 send_telegram_message(
                     referrer_id,
                     f"🎁 Você completou {total} indicações que compraram "
-                    "e ganhou desconto! Fale com o suporte para resgatar.")
+                    "e ganhou R$ 10 de desconto na key de 7, 15 ou 30 "
+                    "dias! Ele entra sozinho na sua próxima compra.")
             if ADMIN_TELEGRAM_ID:
                 send_telegram_message(
                     int(ADMIN_TELEGRAM_ID),
@@ -190,6 +191,8 @@ def mercadopago_webhook():
              mp_payment_id, status, order["order_id"])
     if status == "approved":
         orders_store.update_order(order["order_id"], status="paid")
+        # Pagou: o crédito de indicação reservado é gasto de vez.
+        referrals.confirm_credit(order["order_id"])
         deliver_key(orders_store.get_order(order["order_id"]))
     return jsonify({"ok": True}), 200
 
