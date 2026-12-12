@@ -91,6 +91,7 @@ async def indicacao_cmd(update: Update,
         "🎁 Seu link de indicação:\n"
         f"https://t.me/oultimooxide_bot?start=ref_{user_id}\n\n"
         f"Indicações que já compraram: {total}\n"
+        f"Descontos de R$ 10 disponíveis: {referrals.credits_for(user_id)}\n"
         "A cada 2 indicações que comprarem, você ganha R$ 10 de "
         "desconto na key de 7, 15 ou 30 dias, aplicado "
         "automaticamente na compra.")
@@ -160,25 +161,37 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
 
     price = plan["price"]
-    discount = 0.0
     # Desconto de indicação: R$ 10 só nos planos de 7, 15 e 30 dias.
-    if plan_id in ("7d", "15d", "30d") and referrals.use_credit(user.id):
-        discount = 10.0
-        price = round(price - discount, 2)
+    # O crédito é só RESERVADO para este pedido: ele só é gasto
+    # quando o pagamento confirma. Se o cliente gerar o Pix e não
+    # pagar, o desconto volta em vez de sumir.
+    wants_discount = (plan_id in ("7d", "15d", "30d")
+                      and referrals.credits_for(user.id) > 0)
+    if wants_discount:
+        price = round(price - 10.0, 2)
+    order = orders_store.create_order(user.id, plan_id, price)
+    discount = 0.0
+    if wants_discount:
+        if referrals.reserve_credit(user.id, order["order_id"]):
+            discount = 10.0
+        else:
+            # Crédito acabou entre a checagem e a reserva: preço cheio.
+            price = plan["price"]
+            orders_store.update_order(order["order_id"], price=price)
     if discount:
         await query.message.reply_text(
             "🎁 Desconto de indicação aplicado: R$ 10,00!")
     await query.message.reply_text(
         f"Gerando seu Pix de R$ {price:.2f}...".replace(".", ","))
-    order = orders_store.create_order(user.id, plan_id, price)
     try:
         payment = create_pix_payment(
             order_id=order["order_id"],
             amount=price,
             description=f"O ÚLTIMO OXIDE — key {plan['label']} ({order['order_id']})",
         )
-    except requests.HTTPError as e:
+    except requests.HTTPError:
         log.exception("Mercado Pago recusou o pagamento")
+        referrals.release_credit(order["order_id"])
         await query.message.reply_text(
             "Não consegui gerar o Pix agora. Tente novamente em instantes "
             "ou fale com o suporte.")
