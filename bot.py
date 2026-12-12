@@ -14,6 +14,8 @@ import base64
 import io
 import logging
 import re
+import time
+from datetime import datetime, timedelta, timezone
 
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -252,6 +254,70 @@ async def receipts_here_cmd(update: Update,
         "✅ Comprovantes de venda serão postados aqui automaticamente.")
 
 
+_flood: dict[int, list[float]] = {}
+
+
+async def welcome(update: Update,
+                  context: ContextTypes.DEFAULT_TYPE) -> None:
+    msg = update.message
+    if not msg or not msg.new_chat_members:
+        return
+    for member in msg.new_chat_members:
+        if member.is_bot:
+            continue
+        name = member.first_name or "amigo"
+        await msg.reply_text(
+            f"Bem-vindo(a), {name}! 👋\n"
+            "🔥 O ÚLTIMO OXIDE — key AQUA para Oxide (Android com root)\n"
+            "💰 Teste R$ 25 · 24h R$ 35 · 7 dias R$ 99 · "
+            "15 dias R$ 145 · 30 dias R$ 190\n"
+            "🛒 Comprar com entrega automática: @oultimooxide_bot\n"
+            "❓ Dúvida? Pergunta aqui no grupo que a gente responde.")
+
+
+def sales_summary_text() -> str:
+    since = datetime.now(timezone.utc) - timedelta(hours=24)
+    sold, total = 0, 0.0
+    for order in orders_store.list_all_orders():
+        if order.get("status") not in ("paid", "delivered"):
+            continue
+        try:
+            created = datetime.fromisoformat(order.get("created_at", ""))
+        except ValueError:
+            continue
+        if created >= since:
+            sold += 1
+            total += float(order.get("price") or 0)
+    stock = keys_store.count_by_plan()
+    stock_text = " · ".join(f"{p}: {n}" for p, n in stock.items())
+    return (f"📊 Resumo das últimas 24h\n"
+            f"Vendas pagas: {sold} (R$ {total:.2f})\n"
+            f"Estoque: {stock_text}")
+
+
+async def resumo_cmd(update: Update,
+                     context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    await update.message.reply_text(sales_summary_text())
+
+
+async def _daily_summary(app) -> None:
+    last_sent = None
+    while True:
+        await asyncio.sleep(60)
+        now_br = datetime.now(timezone(timedelta(hours=-3)))
+        if now_br.hour == 21 and last_sent != now_br.date():
+            last_sent = now_br.date()
+            if ADMIN_TELEGRAM_ID:
+                try:
+                    await app.bot.send_message(
+                        chat_id=ADMIN_TELEGRAM_ID,
+                        text=sales_summary_text())
+                except Exception:
+                    log.exception("Falha no resumo diário")
+
+
 async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         return
@@ -268,6 +334,17 @@ async def ai_reply(update: Update,
     if update.effective_user and update.effective_user.is_bot:
         return
     if msg.chat.type != "private" and not is_admin(update.effective_user.id):
+        now_ts = time.time()
+        times = [t for t in _flood.get(update.effective_user.id, [])
+                 if now_ts - t < 10]
+        times.append(now_ts)
+        _flood[update.effective_user.id] = times
+        if len(times) > 5:
+            try:
+                await msg.delete()
+            except Exception:
+                log.exception("Não consegui apagar flood")
+            return
         low_text = msg.text.lower()
         link_outro_grupo = bool(re.search(
             r"(t\.me|telegram\.me|telegram\.dog)/", low_text)) \
@@ -319,7 +396,11 @@ def main() -> None:
     if not TELEGRAM_BOT_TOKEN:
         raise SystemExit("Defina TELEGRAM_BOT_TOKEN no ambiente. Veja o README.md.")
 
-    app = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
+    async def _post_init(app_):
+        asyncio.create_task(_daily_summary(app_))
+
+    app = (Application.builder().token(TELEGRAM_BOT_TOKEN)
+           .post_init(_post_init).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("ajuda", help_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
@@ -328,6 +409,9 @@ def main() -> None:
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
+    app.add_handler(CommandHandler("resumo", resumo_cmd))
+    app.add_handler(MessageHandler(
+        filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
