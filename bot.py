@@ -13,6 +13,7 @@ import asyncio
 import base64
 import io
 import logging
+import re
 
 import requests
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
@@ -266,6 +267,24 @@ async def ai_reply(update: Update,
         return
     if update.effective_user and update.effective_user.is_bot:
         return
+    if msg.chat.type != "private" and not is_admin(update.effective_user.id):
+        low_text = msg.text.lower()
+        link_outro_grupo = bool(re.search(
+            r"(t\.me|telegram\.me|telegram\.dog)/", low_text)) \
+            and "oultimooxide_bot" not in low_text
+        xingamentos = (
+            "fdp", "filho da puta", "puta que pariu", "caralho", "porra",
+            "merda", "bosta", "desgraça", "desgraca", "viado", "corno",
+            "arrombado", "otário", "otario", "idiota", "imbecil",
+            "fuck", "shit", "bitch", "asshole", "mierda", "puta madre",
+            "hijo de puta", "cabron", "cabrón",
+        )
+        if link_outro_grupo or any(x in low_text for x in xingamentos):
+            try:
+                await msg.delete()
+            except Exception:
+                log.exception("Não consegui apagar mensagem do grupo")
+            return
     if msg.chat.type != "private":
         me = await context.bot.get_me()
         mentioned = f"@{me.username}".lower() in msg.text.lower()
