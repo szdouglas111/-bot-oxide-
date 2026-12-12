@@ -9,6 +9,7 @@ Fluxo:
 Rodar: python bot.py   (com as variáveis de ambiente do .env.example)
 O webhook (webhook.py) precisa rodar junto, com URL pública.
 """
+import asyncio
 import base64
 import io
 import logging
@@ -253,7 +254,8 @@ async def receipts_here_cmd(update: Update,
 async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         return
-    await update.message.reply_text(ai_chat.diagnose())
+    await update.message.reply_text(
+        await asyncio.to_thread(ai_chat.diagnose))
 
 
 async def ai_reply(update: Update,
@@ -273,7 +275,8 @@ async def ai_reply(update: Update,
         is_question = "?" in msg.text
         if not (mentioned or replied or is_question):
             return
-    text = ai_chat.answer(update.effective_user.id, msg.text)
+    text = await asyncio.to_thread(
+        ai_chat.answer, update.effective_user.id, msg.text)
     if text:
         await msg.reply_text(text)
 
