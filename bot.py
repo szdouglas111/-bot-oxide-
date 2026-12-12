@@ -409,7 +409,14 @@ async def ai_reply(update: Update,
     """IA de atendimento: responde no privado e perguntas no grupo."""
     msg = update.message
     text_in = (msg.text or msg.caption or "") if msg else ""
-    if not msg or not text_in or text_in.startswith("/"):
+    if not msg or text_in.startswith("/"):
+        return
+    if not text_in:
+        if (msg.photo or msg.video) and not (
+                update.effective_user and update.effective_user.is_bot):
+            await msg.reply_text(
+                "Bro, não consigo ver a foto/vídeo. Escreve aqui o erro "
+                "que aparece na tela que eu te ajudo 👊")
         return
     if (msg.chat.type == "private" and is_admin(update.effective_user.id)
             and (msg.document or msg.video)):
@@ -518,7 +525,7 @@ def main() -> None:
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
-        (filters.TEXT | filters.CAPTION) & ~filters.COMMAND, ai_reply))
+        (filters.TEXT | filters.CAPTION | filters.PHOTO | filters.VIDEO) & ~filters.COMMAND, ai_reply))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
