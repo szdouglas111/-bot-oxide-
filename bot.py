@@ -18,6 +18,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
                           ContextTypes, MessageHandler, filters)
 
+import ai_chat
 import delivery_files
 import keys_store
 import receipts
@@ -249,6 +250,28 @@ async def receipts_here_cmd(update: Update,
         "✅ Comprovantes de venda serão postados aqui automaticamente.")
 
 
+async def ai_reply(update: Update,
+                   context: ContextTypes.DEFAULT_TYPE) -> None:
+    """IA de atendimento: responde no privado e perguntas no grupo."""
+    msg = update.message
+    if not msg or not msg.text or msg.text.startswith("/"):
+        return
+    if update.effective_user and update.effective_user.is_bot:
+        return
+    if msg.chat.type != "private":
+        me = await context.bot.get_me()
+        mentioned = f"@{me.username}".lower() in msg.text.lower()
+        replied = bool(msg.reply_to_message
+                       and msg.reply_to_message.from_user
+                       and msg.reply_to_message.from_user.id == me.id)
+        is_question = "?" in msg.text
+        if not (mentioned or replied or is_question):
+            return
+    text = ai_chat.answer(update.effective_user.id, msg.text)
+    if text:
+        await msg.reply_text(text)
+
+
 def main() -> None:
     missing = validate_config()
     if missing:
@@ -270,6 +293,8 @@ def main() -> None:
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
+    app.add_handler(MessageHandler(
+        filters.TEXT & ~filters.COMMAND, ai_reply))
 
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
     app.run_polling()
