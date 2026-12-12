@@ -22,6 +22,7 @@ os.makedirs(DATA_DIR, exist_ok=True)
 KEYS_FILE = os.path.join(DATA_DIR, "keys.txt")
 KEYS_USED_FILE = os.path.join(DATA_DIR, "keys_used.txt")
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.json")
+REFERRALS_FILE = os.path.join(DATA_DIR, "referrals.json")
 
 # Planos — lista de preços enviada por Douglas em 2026-12-10.
 # "teste" é a primeira compra para testar, R$ 25.
