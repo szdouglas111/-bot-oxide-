@@ -73,7 +73,6 @@ def _ask_gemini(question: str) -> str | None:
                 "generationConfig": {
                     "maxOutputTokens": 300,
                     "temperature": 0.4,
-                    "thinkingConfig": {"thinkingBudget": 0},
                 },
             },
             timeout=25,
