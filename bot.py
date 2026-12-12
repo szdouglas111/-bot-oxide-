@@ -50,6 +50,8 @@ def plans_keyboard() -> InlineKeyboardMarkup:
         buttons.append([InlineKeyboardButton(
             label, callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton(
+        "👥 Grupo oficial", url="https://t.me/outimooxidechets")])
     buttons.append([InlineKeyboardButton("❓ Suporte", callback_data="support")])
     return InlineKeyboardMarkup(buttons)
 
@@ -66,6 +68,10 @@ def welcome_text() -> str:
         "",
         "Pagamento via Pix (Mercado Pago). Após a confirmação, "
         "a key chega aqui automaticamente.",
+        "",
+        "⚠️ *ANTI-GOLPE:* a venda é só aqui no bot oficial "
+        "@oultimooxide_bot. Nunca pague Pix enviado por perfil "
+        "no privado — é golpe.",
     ]
     return "\n".join(lines)
 
@@ -275,13 +281,16 @@ async def delivery_file_cmd(update: Update,
         if not slot:
             await msg.reply_text(
                 "Não reconheci esse arquivo. Envie KernelSU, DirtyFrag, "
-                "root-my-android ou o vídeo de instalação.")
+                "root-my-android, o vídeo de instalação, o Zygisk-Next "
+                "ou o spooferfixautoban.zip.")
             return
         delivery_files.save_slot(slot, msg.document.file_id, "document")
     else:
         return
-    done = ", ".join(delivery_files.LABELS[s]
-                     for s in delivery_files.configured_slots())
+    done = ", ".join(
+        delivery_files.LABELS[s]
+        for s in delivery_files.configured_slots(
+            delivery_files.SLOTS + delivery_files.SPOOFER_SLOTS))
     await msg.reply_text(
         f"✅ {delivery_files.LABELS[slot]} salvo para entrega automática.\n"
         f"Já configurados: {done}")
@@ -455,6 +464,23 @@ async def ai_reply(update: Update,
         ai_chat.answer, update.effective_user.id, msg.text)
     if text:
         await msg.reply_text(text)
+        # Resposta de auto-ban promete "os 2 arquivos logo abaixo":
+        # envia Zygisk-Next + spoofer salvos pelo admin, se existirem.
+        joined = (msg.text + " " + text).lower()
+        if any(k in joined for k in (
+                "auto-ban", "auto ban", "autoban", "spoofer",
+                "banimento de aparelho")):
+            data = delivery_files.load()
+            for slot in delivery_files.SPOOFER_SLOTS:
+                entry = data.get(slot, {})
+                if entry.get("file_id"):
+                    try:
+                        await msg.reply_document(
+                            entry["file_id"],
+                            caption=delivery_files.LABELS[slot])
+                    except Exception:
+                        log.exception(
+                            "Não consegui enviar arquivo do spoofer")
 
 
 def main() -> None:
