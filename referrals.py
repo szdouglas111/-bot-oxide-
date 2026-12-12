@@ -12,7 +12,8 @@ def _load() -> dict:
         with open(REFERRALS_FILE, encoding="utf-8") as f:
             return json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
-        return {"referred_by": {}, "counted_orders": [], "counts": {}}
+        return {"referred_by": {}, "counted_orders": [], "counts": {},
+                "credits": {}}
 
 
 def _save(data: dict) -> None:
@@ -44,6 +45,9 @@ def count_purchase(order_id: str, buyer_id: int):
         data["counted_orders"].append(order_id)
         total = int(data["counts"].get(str(referrer), 0)) + 1
         data["counts"][str(referrer)] = total
+        if total % 2 == 0:
+            credits = data.setdefault("credits", {})
+            credits[str(referrer)] = int(credits.get(str(referrer), 0)) + 1
         _save(data)
         return referrer, total
 
@@ -51,3 +55,21 @@ def count_purchase(order_id: str, buyer_id: int):
 def count_for(referrer_id: int) -> int:
     with _lock:
         return int(_load()["counts"].get(str(referrer_id), 0))
+
+
+def credits_for(user_id: int) -> int:
+    with _lock:
+        return int(_load().get("credits", {}).get(str(user_id), 0))
+
+
+def use_credit(user_id: int) -> bool:
+    """Consome 1 crédito de desconto (R$ 10). False se não tiver."""
+    with _lock:
+        data = _load()
+        credits = data.setdefault("credits", {})
+        available = int(credits.get(str(user_id), 0))
+        if available <= 0:
+            return False
+        credits[str(user_id)] = available - 1
+        _save(data)
+        return True
