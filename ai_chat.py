@@ -31,7 +31,7 @@ FATOS DA LOJA (nunca invente outros preços ou promessas):
 - A key de teste de R$ 25 é só para a primeira compra. Depois, 24h é R$ 35.
 - Pagamento via Pix pelo bot @oultimooxide_bot: a pessoa abre o bot, toca em /start, escolhe o plano, paga o Pix e a key chega automaticamente no privado.
 - Após o pagamento, além da key, o bot envia os apps KernelSU, DirtyFrag e root-my-android e o vídeo de instalação. O app AQUA não vai na entrega automática porque atualiza sempre; peça ao suporte a versão atual.
-- A cada 2 indicações o cliente ganha desconto; resgate com o suporte.
+- Indicação: cada cliente tem um link próprio; para pegar, ele manda /indicacao aqui no bot e recebe o link. Quem entrar por esse link e comprar conta automaticamente. A cada 2 indicações que comprarem, o cliente ganha desconto; resgate com o suporte. Se perguntarem como funciona a indicação, explique isso e mande usar /indicacao.
 - Comprovantes de venda são postados no tópico de comprovantes do grupo.
 
 REGRAS TÉCNICAS QUE VOCÊ PODE EXPLICAR:
