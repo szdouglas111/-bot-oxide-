@@ -27,6 +27,7 @@ import delivery_files
 import keys_store
 import receipts
 import orders_store
+import referrals
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE, is_admin,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
@@ -70,8 +71,28 @@ def welcome_text() -> str:
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if context.args and context.args[0].startswith("ref_"):
+        try:
+            referrer_id = int(context.args[0][4:])
+        except ValueError:
+            referrer_id = None
+        if referrer_id and not orders_store.list_orders_for_user(
+                update.effective_user.id):
+            referrals.register(update.effective_user.id, referrer_id)
     await update.message.reply_text(
         welcome_text(), reply_markup=plans_keyboard(), parse_mode="Markdown")
+
+
+async def indicacao_cmd(update: Update,
+                        context: ContextTypes.DEFAULT_TYPE) -> None:
+    user_id = update.effective_user.id
+    total = referrals.count_for(user_id)
+    await update.message.reply_text(
+        "🎁 Seu link de indicação:\n"
+        f"https://t.me/oultimooxide_bot?start=ref_{user_id}\n\n"
+        f"Indicações que já compraram: {total}\n"
+        "A cada 2 indicações que comprarem, você ganha desconto. "
+        "Resgate com o suporte.")
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -306,6 +327,32 @@ async def _daily_summary(app) -> None:
     last_sent = None
     while True:
         await asyncio.sleep(60)
+        # Lembrete de Pix pendente (30 min a 24h, uma vez por pedido).
+        try:
+            now_utc = datetime.now(timezone.utc)
+            for order in orders_store.list_all_orders():
+                if order.get("status") != "pending" or order.get("reminded"):
+                    continue
+                try:
+                    created = datetime.fromisoformat(
+                        order.get("created_at", ""))
+                except ValueError:
+                    continue
+                age = now_utc - created
+                if timedelta(minutes=30) <= age <= timedelta(hours=24):
+                    orders_store.update_order(
+                        order["order_id"], reminded=True)
+                    plan = PLANS.get(order["plan_id"], {})
+                    await app.bot.send_message(
+                        chat_id=order["telegram_id"],
+                        text=("⏰ Seu Pix ainda está pendente.\n"
+                              f"Plano: {plan.get('label', order['plan_id'])}"
+                              f" — R$ {order['price']:.2f}\n"
+                              "Pagando, a key chega automaticamente aqui. "
+                              "Se o código venceu, toque em /start e "
+                              "gere outro."))
+        except Exception:
+            log.exception("Falha no lembrete de Pix pendente")
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         if now_br.hour == 21 and last_sent != now_br.date():
             last_sent = now_br.date()
@@ -410,6 +457,7 @@ def main() -> None:
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
+    app.add_handler(CommandHandler("indicacao", indicacao_cmd))
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
