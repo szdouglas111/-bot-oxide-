@@ -423,6 +423,7 @@ async def ai_reply(update: Update,
             "não funciona", "nao funciona", "como funciona", "root",
             "atualiza", "update", "ban", "suporte", "buy", "price",
             "how much", "payment", "help", "precio", "comprar key",
+            "indica", "desconto", "referral", "discount",
         )
         has_keyword = any(k in low for k in keywords)
         if not (mentioned or replied or is_question or has_keyword):
