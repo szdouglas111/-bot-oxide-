@@ -91,8 +91,9 @@ async def indicacao_cmd(update: Update,
         "🎁 Seu link de indicação:\n"
         f"https://t.me/oultimooxide_bot?start=ref_{user_id}\n\n"
         f"Indicações que já compraram: {total}\n"
-        "A cada 2 indicações que comprarem, você ganha desconto. "
-        "Resgate com o suporte.")
+        "A cada 2 indicações que comprarem, você ganha R$ 10 de "
+        "desconto na key de 7, 15 ou 30 dias, aplicado "
+        "automaticamente na compra.")
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -158,13 +159,22 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 log.exception("Falha ao avisar admin sobre estoque zerado")
         return
 
+    price = plan["price"]
+    discount = 0.0
+    # Desconto de indicação: R$ 10 só nos planos de 7, 15 e 30 dias.
+    if plan_id in ("7d", "15d", "30d") and referrals.use_credit(user.id):
+        discount = 10.0
+        price = round(price - discount, 2)
+    if discount:
+        await query.message.reply_text(
+            "🎁 Desconto de indicação aplicado: R$ 10,00!")
     await query.message.reply_text(
-        f"Gerando seu Pix de R$ {plan['price']:.2f}...".replace(".", ","))
-    order = orders_store.create_order(user.id, plan_id, plan["price"])
+        f"Gerando seu Pix de R$ {price:.2f}...".replace(".", ","))
+    order = orders_store.create_order(user.id, plan_id, price)
     try:
         payment = create_pix_payment(
             order_id=order["order_id"],
-            amount=plan["price"],
+            amount=price,
             description=f"O ÚLTIMO OXIDE — key {plan['label']} ({order['order_id']})",
         )
     except requests.HTTPError as e:
@@ -182,11 +192,11 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         photo = io.BytesIO(base64.b64decode(qr_b64))
         await query.message.reply_photo(
             photo=photo,
-            caption=f"Plano: {plan['label']} — R$ {plan['price']:.2f}\n"
+            caption=f"Plano: {plan['label']} — R$ {price:.2f}\n"
                     f"Pedido: {order['order_id']}")
     text = (
         f"✅ Pix gerado! Pedido {order['order_id']}\n"
-        f"Plano: {plan['label']} — R$ {plan['price']:.2f}\n\n"
+        f"Plano: {plan['label']} — R$ {price:.2f}\n\n"
         "Pague com o Pix copia e cola abaixo. Assim que o pagamento "
         "for confirmado, sua key chega aqui automaticamente.\n\n"
         f"`{qr_code or 'código indisponível'}`"
