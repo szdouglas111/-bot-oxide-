@@ -17,8 +17,8 @@ log = logging.getLogger("oultimooxide.ai")
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
-GEMINI_FALLBACKS = ["gemini-2.0-flash-lite"]
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_FALLBACKS = ["gemini-flash-lite-latest"]
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 SYSTEM_PROMPT = """Você é o atendente oficial da loja O ÚLTIMO OXIDE no Telegram.
