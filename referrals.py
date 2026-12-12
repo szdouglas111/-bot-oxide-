@@ -1,10 +1,14 @@
 """Indicações: quem indicou quem e compras contadas."""
 import json
 import threading
+import time
 
 from config import REFERRALS_FILE
 
 _lock = threading.Lock()
+# Um Pix não pago não pode comer o desconto para sempre: a reserva
+# vale por 24h e depois o crédito volta sozinho.
+RESERVATION_TTL_SECONDS = 24 * 60 * 60
 
 
 def _load() -> dict:
@@ -57,19 +61,67 @@ def count_for(referrer_id: int) -> int:
         return int(_load()["counts"].get(str(referrer_id), 0))
 
 
+def _release_expired(data: dict) -> None:
+    """Devolve créditos de reservas vencidas (Pix não pago)."""
+    reserved = data.setdefault("reserved", {})
+    credits = data.setdefault("credits", {})
+    now = time.time()
+    for order_id, entry in list(reserved.items()):
+        if now - float(entry.get("created_at", 0)) > RESERVATION_TTL_SECONDS:
+            user_id = str(entry.get("user_id"))
+            credits[user_id] = int(credits.get(user_id, 0)) + 1
+            del reserved[order_id]
+
+
 def credits_for(user_id: int) -> int:
     with _lock:
-        return int(_load().get("credits", {}).get(str(user_id), 0))
+        data = _load()
+        _release_expired(data)
+        _save(data)
+        return int(data.get("credits", {}).get(str(user_id), 0))
 
 
-def use_credit(user_id: int) -> bool:
-    """Consome 1 crédito de desconto (R$ 10). False se não tiver."""
+def reserve_credit(user_id: int, order_id: str) -> bool:
+    """Reserva 1 crédito para este pedido, sem consumir de vez.
+
+    O crédito só é gasto quando o pagamento confirma
+    (confirm_credit). Se o Pix falhar ou não for pago, ele volta
+    (release_credit ou vencimento da reserva).
+    """
     with _lock:
         data = _load()
+        _release_expired(data)
+        reserved = data.setdefault("reserved", {})
+        if order_id in reserved:
+            _save(data)
+            return True
         credits = data.setdefault("credits", {})
         available = int(credits.get(str(user_id), 0))
         if available <= 0:
+            _save(data)
             return False
         credits[str(user_id)] = available - 1
+        reserved[order_id] = {"user_id": user_id,
+                              "created_at": time.time()}
         _save(data)
         return True
+
+
+def release_credit(order_id: str) -> None:
+    """Devolve o crédito reservado (Pix não gerou / não foi pago)."""
+    with _lock:
+        data = _load()
+        entry = data.setdefault("reserved", {}).pop(order_id, None)
+        if entry:
+            credits = data.setdefault("credits", {})
+            user_id = str(entry.get("user_id"))
+            credits[user_id] = int(credits.get(user_id, 0)) + 1
+        _save(data)
+
+
+def confirm_credit(order_id: str) -> None:
+    """Pagamento confirmado: o crédito reservado é gasto de vez."""
+    with _lock:
+        data = _load()
+        data.setdefault("reserved", {}).pop(order_id, None)
+        _save(data)
