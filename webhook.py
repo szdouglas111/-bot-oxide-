@@ -22,6 +22,7 @@ import delivery_files
 import keys_store
 import orders_store
 import receipts
+import referrals
 from config import (ADMIN_TELEGRAM_ID, PLANS, TELEGRAM_BOT_TOKEN,
                     WEBHOOK_HOST, WEBHOOK_PORT)
 from payments import get_payment
@@ -98,6 +99,34 @@ def deliver_key(order: dict) -> None:
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
     send_delivery_files(order["telegram_id"])
     post_receipt(order)
+    # Indicação: conta a compra para quem indicou.
+    try:
+        counted = referrals.count_purchase(
+            order["order_id"], order["telegram_id"])
+        if counted:
+            referrer_id, total = counted
+            if total % 2 == 0:
+                send_telegram_message(
+                    referrer_id,
+                    f"🎁 Você completou {total} indicações que compraram "
+                    "e ganhou desconto! Fale com o suporte para resgatar.")
+            if ADMIN_TELEGRAM_ID:
+                send_telegram_message(
+                    int(ADMIN_TELEGRAM_ID),
+                    f"🎁 Indicação contada: cliente {referrer_id} agora "
+                    f"tem {total} indicação(ões) que compraram.")
+    except Exception:
+        log.exception("Falha ao contar indicação")
+    # Estoque baixo: avisa o admin quando sobrar 1 ou 0.
+    try:
+        remaining = keys_store.count_available(order["plan_id"])
+        if remaining <= 1 and ADMIN_TELEGRAM_ID:
+            send_telegram_message(
+                int(ADMIN_TELEGRAM_ID),
+                f"⚠️ Estoque baixo no plano {order['plan_id']}: "
+                f"sobrou {remaining} key(s). Reponha com /addkey.")
+    except Exception:
+        log.exception("Falha no aviso de estoque baixo")
     log.info("Key entregue: pedido %s", order["order_id"])
 
 
