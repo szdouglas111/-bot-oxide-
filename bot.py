@@ -85,8 +85,14 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if referrer_id and not orders_store.list_orders_for_user(
                 update.effective_user.id):
             referrals.register(update.effective_user.id, referrer_id)
-    await update.message.reply_text(
-        welcome_text().replace("*",""), reply_markup=plans_keyboard())
+    try:
+        await update.message.reply_text(
+            welcome_text().replace("*", ""), reply_markup=plans_keyboard())
+    except Exception:
+        log.exception("Falha no /start, enviando menu simples")
+        await update.message.reply_text(
+            "O ÚLTIMO OXIDE — escolha um plano:",
+            reply_markup=plans_keyboard())
 
 
 async def indicacao_cmd(update: Update,
@@ -530,6 +536,9 @@ def main() -> None:
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
+    async def _on_error(update, context):
+        log.exception("Erro no bot", exc_info=context.error)
+    app.add_error_handler(_on_error)
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
     app.run_polling()
 
