@@ -54,6 +54,15 @@ REGRAS TÉCNICAS QUE VOCÊ PODE EXPLICAR:
 - Skins de arma: a seção de skins está aguardando atualização e não funciona no momento; peça paciência.
 - A loja é especializada só em Oxide; não vendemos hack de outros jogos (ex.: Free Fire).
 - Atualizar o jogo: dá pela opção Update Game dentro do menu AQUA ou pela Google Play, mas enquanto o AQUA não suportar a 1.23.12088, aconselhe esperar e acompanhar os anúncios do canal.
+- Quando alguém pedir sobre banimento de aparelho / auto ban, envie este texto (traduzido para a língua da pessoa, mantendo os passos e o @oultimooxide_bot):
+"Olá 👋 Temos um módulo, o Oxide AutoBan Spoofer, que ajuda celulares com root e auto ban a voltar a jogar. Funcionou muito bem com a gente (o resultado depende do celular), experimenta. Os 2 arquivos estão logo abaixo.
+1️⃣ ANTES de instalar: remova todas as contas Gmail do celular (Configurações → Contas → Google).
+2️⃣ KernelSU / APatch: instale primeiro o Zygisk-Next e reinicie (no Magisk é só ativar o Zygisk nas configurações).
+3️⃣ Instale o spooferfixautoban.zip no gerenciador de root → reinicie.
+4️⃣ Abra o AQUA e toque em Unban ID (no passo do Gmail escolha Xoá all / apagar tudo).
+5️⃣ Entre com um Gmail NOVO comprado no nosso bot @oultimooxide_bot e jogue.
+⚠️ No jogo use só ESP e aimbot simples, sem Auto Heal, sem Auto Fire e sem funções fortes de toque automático: o jogo está verificando os toques com muito rigor agora.
+Me chama se quiser o passo a passo. Boa sorte! 🍀"
 
 LIMITES:
 - Nunca peça senha, token, código de verificação ou dados de cartão. Nunca envie key grátis nem desconto fora das regras acima.
@@ -65,12 +74,22 @@ LIMITES:
 _last_reply: dict[int, float] = {}
 COOLDOWN_SECONDS = 8
 
+# Memória curta de conversa por usuário: últimas trocas, para ela
+# responder seguindo o assunto em vez de esquecer a cada pergunta.
+_history: dict[int, list[tuple[str, str]]] = {}
+HISTORY_TURNS = 6
+
 
 def ai_enabled() -> bool:
     return bool(GEMINI_API_KEY or OPENAI_API_KEY)
 
 
-def _ask_gemini(question: str) -> str | None:
+def _ask_gemini(question: str, history=None) -> str | None:
+    contents = []
+    for q, a in (history or []):
+        contents.append({"role": "user", "parts": [{"text": q}]})
+        contents.append({"role": "model", "parts": [{"text": a}]})
+    contents.append({"role": "user", "parts": [{"text": question}]})
     models = [GEMINI_MODEL] + [m for m in GEMINI_FALLBACKS
                                if m != GEMINI_MODEL]
     last_error = None
@@ -83,7 +102,7 @@ def _ask_gemini(question: str) -> str | None:
                      "Content-Type": "application/json"},
             json={
                 "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
-                "contents": [{"parts": [{"text": question}]}],
+                "contents": contents,
                 "generationConfig": {
                     "maxOutputTokens": 300,
                     "temperature": 0.4,
@@ -121,17 +140,19 @@ def diagnose() -> str:
         return f"IA ligada, mas com erro: {e}"
 
 
-def _ask_openai(question: str) -> str | None:
+def _ask_openai(question: str, history=None) -> str | None:
+    messages = [{"role": "system", "content": SYSTEM_PROMPT}]
+    for q, a in (history or []):
+        messages.append({"role": "user", "content": q})
+        messages.append({"role": "assistant", "content": a})
+    messages.append({"role": "user", "content": question})
     resp = requests.post(
         "https://api.openai.com/v1/chat/completions",
         headers={"Authorization": f"Bearer {OPENAI_API_KEY}",
                  "Content-Type": "application/json"},
         json={
             "model": OPENAI_MODEL,
-            "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {"role": "user", "content": question},
-            ],
+            "messages": messages,
             "max_tokens": 400,
             "temperature": 0.4,
         },
@@ -153,10 +174,16 @@ def answer(user_id: int, question: str) -> str | None:
     if now - _last_reply.get(user_id, 0) < COOLDOWN_SECONDS:
         return None
     _last_reply[user_id] = now
+    history = _history.get(user_id, [])
     try:
         if GEMINI_API_KEY:
-            return _ask_gemini(question[:2000])
-        return _ask_openai(question[:2000])
+            text = _ask_gemini(question[:2000], history)
+        else:
+            text = _ask_openai(question[:2000], history)
     except Exception:
         log.exception("Falha ao consultar a IA")
         return None
+    if text:
+        history = (history + [(question[:500], text[:500])])[-HISTORY_TURNS:]
+        _history[user_id] = history
+    return text
