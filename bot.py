@@ -86,7 +86,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 update.effective_user.id):
             referrals.register(update.effective_user.id, referrer_id)
     await update.message.reply_text(
-        welcome_text(), reply_markup=plans_keyboard(), parse_mode="Markdown")
+        welcome_text().replace("*",""), reply_markup=plans_keyboard())
 
 
 async def indicacao_cmd(update: Update,
