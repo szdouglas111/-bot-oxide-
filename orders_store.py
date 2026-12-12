@@ -71,6 +71,11 @@ def update_order(order_id: str, **fields) -> dict | None:
         return order
 
 
+def list_all_orders() -> list[dict]:
+    with _lock:
+        return list(_load().values())
+
+
 def list_orders_for_user(telegram_id: int) -> list[dict]:
     with _lock:
         return [o for o in _load().values()
