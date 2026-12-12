@@ -273,7 +273,16 @@ async def ai_reply(update: Update,
                        and msg.reply_to_message.from_user
                        and msg.reply_to_message.from_user.id == me.id)
         is_question = "?" in msg.text
-        if not (mentioned or replied or is_question):
+        low = msg.text.lower()
+        keywords = (
+            "comprar", "compra", "key", "chave", "preço", "preco", "valor",
+            "quanto custa", "pix", "pagamento", "pagar", "ajuda", "erro",
+            "não funciona", "nao funciona", "como funciona", "root",
+            "atualiza", "update", "ban", "suporte", "buy", "price",
+            "how much", "payment", "help", "precio", "comprar key",
+        )
+        has_keyword = any(k in low for k in keywords)
+        if not (mentioned or replied or is_question or has_keyword):
             return
     text = await asyncio.to_thread(
         ai_chat.answer, update.effective_user.id, msg.text)
