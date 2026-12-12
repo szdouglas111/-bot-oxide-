@@ -17,9 +17,8 @@ log = logging.getLogger("oultimooxide.ai")
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "").strip()
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
-GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest")
-GEMINI_FALLBACKS = ["gemini-flash-latest", "gemini-2.5-flash",
-                    "gemini-2.5-flash-lite", "gemini-2.0-flash-lite"]
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-2.5-flash-lite")
+GEMINI_FALLBACKS = ["gemini-2.0-flash-lite"]
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")
 
 SYSTEM_PROMPT = """Você é o atendente oficial da loja O ÚLTIMO OXIDE no Telegram.
@@ -71,10 +70,13 @@ def _ask_gemini(question: str) -> str | None:
             json={
                 "system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
                 "contents": [{"parts": [{"text": question}]}],
-                "generationConfig": {"maxOutputTokens": 400,
-                                     "temperature": 0.4},
+                "generationConfig": {
+                    "maxOutputTokens": 300,
+                    "temperature": 0.4,
+                    "thinkingConfig": {"thinkingBudget": 0},
+                },
             },
-            timeout=30,
+            timeout=25,
         )
         if resp.status_code == 200:
             data = resp.json()
