@@ -52,6 +52,8 @@ PLANS = {
         "duration": "30 dias",
         "price": 190.00,
     },
+    "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 2.00, "qty": 1, "stock_plan": "gmail"},
+    "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
 }
 
 REFERRAL_NOTE = ("A cada 2 indicações que comprarem, você ganha R$ 10 de "
