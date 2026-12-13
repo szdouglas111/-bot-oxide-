@@ -68,9 +68,14 @@ def send_delivery_files(chat_id: int) -> None:
 
 def deliver_key(order: dict) -> None:
     """Entrega uma key do estoque e marca o pedido como entregue."""
-    key = keys_store.pop_key(order["order_id"], order["telegram_id"],
-                             order["plan_id"])
     plan = PLANS.get(order["plan_id"], {})
+    qty = plan.get("qty", 1)
+    stock_plan = plan.get("stock_plan", order["plan_id"])
+    keys = []
+    for _ in range(qty):
+        k = keys_store.pop_key(order["order_id"], order["telegram_id"], stock_plan)
+        if k: keys.append(k)
+    key = "\n".join(keys) if len(keys) == qty else None
     if not key:
         orders_store.update_order(order["order_id"], status="out_of_stock")
         send_telegram_message(
@@ -95,9 +100,10 @@ def deliver_key(order: dict) -> None:
         order["telegram_id"],
         f"✅ Pagamento confirmado! Pedido {order['order_id']}\n"
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
-        f"Sua key:\n`{key}`\n\n"
+        f"{chr(10).join(chr(96)+k+chr(96) for k in keys)}\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
-    send_delivery_files(order["telegram_id"])
+    if not order["plan_id"].startswith("gmail"):
+        send_delivery_files(order["telegram_id"])
     post_receipt(order)
     # Indicação: conta a compra para quem indicou.
     try:
@@ -120,7 +126,7 @@ def deliver_key(order: dict) -> None:
         log.exception("Falha ao contar indicação")
     # Estoque baixo: avisa o admin quando sobrar 1 ou 0.
     try:
-        remaining = keys_store.count_available(order["plan_id"])
+        remaining = keys_store.count_available(stock_plan)
         if remaining <= 1 and ADMIN_TELEGRAM_ID:
             send_telegram_message(
                 int(ADMIN_TELEGRAM_ID),
