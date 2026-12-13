@@ -156,7 +156,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 "24 horas — R$ 35,00, ou outro plano no /start.")
             return
 
-    if keys_store.count_available(plan_id) == 0:
+    if keys_store.count_available(plan.get("stock_plan", plan_id)) < plan.get("qty", 1):
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
