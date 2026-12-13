@@ -483,7 +483,7 @@ async def ai_reply(update: Update,
     text = await asyncio.to_thread(
         ai_chat.answer, update.effective_user.id, text_in)
     if text:
-        await msg.reply_text(text)
+        await msg.reply_text(text.replace("*", ""))
         # Resposta de auto-ban promete "os 2 arquivos logo abaixo":
         # envia Zygisk-Next + spoofer salvos pelo admin, se existirem.
         joined = (text_in + " " + text).lower()
