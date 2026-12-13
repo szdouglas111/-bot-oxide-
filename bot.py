@@ -43,6 +43,10 @@ def plans_keyboard() -> InlineKeyboardMarkup:
         price = f"{p['price']:.2f}".replace(".", ",")
         if plan_id == "teste":
             label = f"🔑 COMPRAR KEY TESTE 1 DIA · R$ {price}"
+        elif plan_id == "gmail":
+            label = f"📧 COMPRAR 1 GMAIL · R$ {price}"
+        elif plan_id == "gmail10":
+            label = f"📧 COMPRAR LOTE 10 GMAILS · R$ {price}"
         elif plan_id == "24h":
             label = f"🔑 COMPRAR KEY DE 24 HORAS · R$ {price}"
         else:
