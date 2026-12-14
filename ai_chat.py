@@ -241,16 +241,59 @@ def answer(user_id: int, question: str) -> str | None:
     return text
 
 import base64 as _b64
-def answer_image(user_id, image_bytes, caption=""):
-    if not GEMINI_API_KEY: return None
-    q=caption or "Olhe a foto/print do cliente, identifique o erro/problema na tela e ajude com o próximo passo. Se não der pra ler, peça print mais nítido."
-    contents=[{"role":"user","parts":[{"text":q},{"inline_data":{"mime_type":"image/jpeg","data":_b64.b64encode(image_bytes).decode()}}]}]
-    for model in [GEMINI_MODEL]+GEMINI_FALLBACKS:
+
+def _answer_media(user_id, data_bytes, mime_type, caption="", kind="foto"):
+    """Foto ou vídeo curto: manda a mídia pro Gemini e responde pelo que vê."""
+    if not GEMINI_API_KEY or not data_bytes:
+        return None
+    now = time.time()
+    if now - _last_reply.get(user_id, 0) < COOLDOWN_SECONDS:
+        return None
+    _last_reply[user_id] = now
+    if kind == "video":
+        q = caption or ("Olhe este vídeo do cliente do começo ao fim, identifique "
+                        "o erro/problema que aparece na tela e ajude com o próximo "
+                        "passo. Se não der pra ler, peça um print mais nítido.")
+    else:
+        q = caption or ("Olhe a foto/print do cliente, identifique o erro/problema "
+                        "na tela e ajude com o próximo passo. Se não der pra ler, "
+                        "peça print mais nítido.")
+    contents = [{"role": "user", "parts": [
+        {"text": q},
+        {"inline_data": {"mime_type": mime_type,
+                         "data": _b64.b64encode(data_bytes).decode()}},
+    ]}]
+    for model in [GEMINI_MODEL] + GEMINI_FALLBACKS:
         try:
-            r=requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",headers={"x-goog-api-key":GEMINI_API_KEY,"Content-Type":"application/json"},json={"system_instruction":{"parts":[{"text":SYSTEM_PROMPT}]},"contents":contents,"generationConfig":{"maxOutputTokens":300,"temperature":0.4}},timeout=30)
-            if r.status_code==200:
-                parts=r.json().get("candidates",[{}])[0].get("content",{}).get("parts",[])
-                t="".join(p.get("text","") for p in parts).strip()
-                if t: return t
-        except Exception: pass
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": GEMINI_API_KEY,
+                         "Content-Type": "application/json"},
+                json={"system_instruction": {"parts": [{"text": SYSTEM_PROMPT}]},
+                      "contents": contents,
+                      "generationConfig": {"maxOutputTokens": 300,
+                                           "temperature": 0.4}},
+                timeout=60)
+            if r.status_code == 200:
+                parts = r.json().get("candidates", [{}])[0].get(
+                    "content", {}).get("parts", [])
+                t = "".join(x.get("text", "") for x in parts).strip()
+                if t:
+                    hist = _history.get(user_id, [])
+                    _history[user_id] = (hist + [(f"[{kind}] {q[:300]}",
+                                                   t[:500])])[-HISTORY_TURNS:]
+                    return t
+            else:
+                log.warning("Gemini mídia %s: HTTP %s", model, r.status_code)
+        except Exception:
+            log.exception("Falha Gemini mídia")
     return None
+
+
+def answer_image(user_id, image_bytes, caption=""):
+    return _answer_media(user_id, image_bytes, "image/jpeg", caption, "foto")
+
+
+def answer_video(user_id, video_bytes, caption="", mime_type="video/mp4"):
+    return _answer_media(user_id, video_bytes, mime_type, caption, "video")
+
