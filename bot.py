@@ -458,30 +458,60 @@ async def ai_reply(update: Update,
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg or text_in.startswith("/"):
         return
+    # Admin no privado mandando vídeo/arquivo = salvar pra entrega, não IA.
+    if (msg.chat.type == "private" and update.effective_user
+            and is_admin(update.effective_user.id)
+            and (msg.document or msg.video)):
+        return
     if msg.photo and not (update.effective_user and update.effective_user.is_bot):
         try:
-            f=await context.bot.get_file(msg.photo[-1].file_id)
-            data=bytes(await f.download_as_bytearray())
-            text=await asyncio.to_thread(ai_chat.answer_image, update.effective_user.id, data, text_in)
+            f = await context.bot.get_file(msg.photo[-1].file_id)
+            data = bytes(await f.download_as_bytearray())
+            text = await asyncio.to_thread(
+                ai_chat.answer_image, update.effective_user.id, data, text_in)
             if text:
-                await msg.reply_text(text.replace("*","")); return
+                await msg.reply_text(text.replace("*", ""))
+                return
         except Exception:
             log.exception("Falha visão foto")
-    if msg.video and getattr(msg.video,"thumbnail",None) and not (update.effective_user and update.effective_user.is_bot):
+        if not text_in:
+            await msg.reply_text(
+                "Bro, não consegui ler essa foto. Manda um print mais nítido "
+                "ou escreve o erro que aparece na tela 👊")
+            return
+    if msg.video and not (update.effective_user and update.effective_user.is_bot):
+        # Vídeo de verdade (curto/leve) vai inteiro pra IA; grande/longo,
+        # cai pra capa/print. Limite do get_file do Telegram: 20 MB.
+        size = msg.video.file_size or 0
+        duration = msg.video.duration or 0
         try:
-            f=await context.bot.get_file(msg.video.thumbnail.file_id)
-            data=bytes(await f.download_as_bytearray())
-            text=await asyncio.to_thread(ai_chat.answer_image, update.effective_user.id, data, text_in or "Olhe a capa/print deste vídeo do cliente e ajude pelo que aparece na tela.")
-            if text:
-                await msg.reply_text(text.replace("*","")); return
+            if 0 < size <= 15 * 1024 * 1024 and duration <= 180:
+                f = await context.bot.get_file(msg.video.file_id)
+                data = bytes(await f.download_as_bytearray())
+                text = await asyncio.to_thread(
+                    ai_chat.answer_video, update.effective_user.id, data,
+                    text_in, msg.video.mime_type or "video/mp4")
+                if text:
+                    await msg.reply_text(text.replace("*", ""))
+                    return
+            if getattr(msg.video, "thumbnail", None):
+                f = await context.bot.get_file(msg.video.thumbnail.file_id)
+                data = bytes(await f.download_as_bytearray())
+                text = await asyncio.to_thread(
+                    ai_chat.answer_image, update.effective_user.id, data,
+                    text_in or "Olhe a capa/print deste vídeo do cliente e "
+                               "ajude pelo que aparece na tela.")
+                if text:
+                    await msg.reply_text(text.replace("*", ""))
+                    return
         except Exception:
             log.exception("Falha visão vídeo")
+        if not text_in:
+            await msg.reply_text(
+                "Bro, manda um print da tela do vídeo que eu olho e te "
+                "ajudo 👊")
+            return
     if not text_in:
-        if msg.video and not (update.effective_user and update.effective_user.is_bot):
-            await msg.reply_text("Bro, manda um print da tela do vídeo que eu olho e te ajudo 👊")
-        return
-    if (msg.chat.type == "private" and is_admin(update.effective_user.id)
-            and (msg.document or msg.video)):
         return
     if update.effective_user and update.effective_user.is_bot:
         return
