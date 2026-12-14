@@ -458,12 +458,18 @@ async def ai_reply(update: Update,
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg or text_in.startswith("/"):
         return
+    if msg.photo and not (update.effective_user and update.effective_user.is_bot):
+        try:
+            f=await context.bot.get_file(msg.photo[-1].file_id)
+            data=bytes(await f.download_as_bytearray())
+            text=await asyncio.to_thread(ai_chat.answer_image, update.effective_user.id, data, text_in)
+            if text:
+                await msg.reply_text(text.replace("*","")); return
+        except Exception:
+            log.exception("Falha visão foto")
     if not text_in:
-        if (msg.photo or msg.video) and not (
-                update.effective_user and update.effective_user.is_bot):
-            await msg.reply_text(
-                "Bro, não consigo ver a foto/vídeo. Escreve aqui o erro "
-                "que aparece na tela que eu te ajudo 👊")
+        if msg.video and not (update.effective_user and update.effective_user.is_bot):
+            await msg.reply_text("Bro, manda um print da tela do vídeo que eu olho e te ajudo 👊")
         return
     if (msg.chat.type == "private" and is_admin(update.effective_user.id)
             and (msg.document or msg.video)):
