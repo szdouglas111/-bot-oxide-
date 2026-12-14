@@ -239,3 +239,18 @@ def answer(user_id: int, question: str) -> str | None:
         history = (history + [(question[:500], text[:500])])[-HISTORY_TURNS:]
         _history[user_id] = history
     return text
+
+import base64 as _b64
+def answer_image(user_id, image_bytes, caption=""):
+    if not GEMINI_API_KEY: return None
+    q=caption or "Olhe a foto/print do cliente, identifique o erro/problema na tela e ajude com o próximo passo. Se não der pra ler, peça print mais nítido."
+    contents=[{"role":"user","parts":[{"text":q},{"inline_data":{"mime_type":"image/jpeg","data":_b64.b64encode(image_bytes).decode()}}]}]
+    for model in [GEMINI_MODEL]+GEMINI_FALLBACKS:
+        try:
+            r=requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",headers={"x-goog-api-key":GEMINI_API_KEY,"Content-Type":"application/json"},json={"system_instruction":{"parts":[{"text":SYSTEM_PROMPT}]},"contents":contents,"generationConfig":{"maxOutputTokens":300,"temperature":0.4}},timeout=30)
+            if r.status_code==200:
+                parts=r.json().get("candidates",[{}])[0].get("content",{}).get("parts",[])
+                t="".join(p.get("text","") for p in parts).strip()
+                if t: return t
+        except Exception: pass
+    return None
