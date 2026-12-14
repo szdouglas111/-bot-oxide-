@@ -251,6 +251,12 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("\n".join(lines))
 
 
+async def removerultima_cmd(update, context):
+    if not is_admin(update.effective_user.id): return
+    plan=(context.args[0].lower() if context.args else "gmail")
+    ok=keys_store.remove_last(plan)
+    await update.message.reply_text(f"Removida a última de {plan}. Estoque: {keys_store.count_available(plan)}" if ok else "Nada pra remover.")
+
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
@@ -528,6 +534,7 @@ def main() -> None:
     app.add_handler(CommandHandler("meuspedidos", my_orders))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
+    app.add_handler(CommandHandler("removerultima", removerultima_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
