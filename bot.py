@@ -257,6 +257,13 @@ async def removerultima_cmd(update, context):
     ok=keys_store.remove_last(plan)
     await update.message.reply_text(f"Removida a última de {plan}. Estoque: {keys_store.count_available(plan)}" if ok else "Nada pra remover.")
 
+async def addlote_cmd(update, context):
+    if not is_admin(update.effective_user.id): return
+    text=update.message.text or ""
+    found=re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}[|:][^\s]+", text)
+    added=sum(1 for item in found if keys_store.add_key("gmail", item))
+    await update.message.reply_text(f"✅ {added} Gmails adicionados. Estoque gmail: {keys_store.count_available('gmail')}")
+
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
@@ -535,6 +542,7 @@ def main() -> None:
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
+    app.add_handler(CommandHandler("addlote", addlote_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
