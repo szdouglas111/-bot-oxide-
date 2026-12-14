@@ -467,6 +467,15 @@ async def ai_reply(update: Update,
                 await msg.reply_text(text.replace("*","")); return
         except Exception:
             log.exception("Falha visão foto")
+    if msg.video and getattr(msg.video,"thumbnail",None) and not (update.effective_user and update.effective_user.is_bot):
+        try:
+            f=await context.bot.get_file(msg.video.thumbnail.file_id)
+            data=bytes(await f.download_as_bytearray())
+            text=await asyncio.to_thread(ai_chat.answer_image, update.effective_user.id, data, text_in or "Olhe a capa/print deste vídeo do cliente e ajude pelo que aparece na tela.")
+            if text:
+                await msg.reply_text(text.replace("*","")); return
+        except Exception:
+            log.exception("Falha visão vídeo")
     if not text_in:
         if msg.video and not (update.effective_user and update.effective_user.is_bot):
             await msg.reply_text("Bro, manda um print da tela do vídeo que eu olho e te ajudo 👊")
