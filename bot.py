@@ -242,12 +242,20 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     counts = keys_store.count_by_plan()
     lines = ["📦 Estoque de keys por plano"]
     for plan_id, plan in PLANS.items():
-        lines.append(f"• {plan_id} ({plan['label']}): {counts[plan_id]}")
+        if plan_id == "gmail10":
+            # O lote não tem estoque separado: ele tira 10 do estoque gmail.
+            lines.append(
+                f"• gmail10 (Gmail lote 10): usa o estoque gmail "
+                f"({counts['gmail']} no total, dá pra {counts['gmail'] // 10} lote(s))")
+        else:
+            lines.append(f"• {plan_id} ({plan['label']}): {counts[plan_id]}")
     lines.append(f"Já entregues: {keys_store.count_used()}")
     lines.append("")
-    lines.append("Para adicionar: /addkey PLANO SUA-KEY-AQUI")
+    lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
     lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
-    lines.append("Planos: teste, 24h, 7d, 15d, 30d")
+    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail")
+    lines.append("Para adicionar vários Gmails de uma vez: /addlote e cole a lista")
+    lines.append("O lote de 10 sai do mesmo estoque gmail, não precisa adicionar separado.")
     await update.message.reply_text("\n".join(lines))
 
 
@@ -262,7 +270,11 @@ async def addlote_cmd(update, context):
     text=update.message.text or ""
     found=re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}[|:][^\s]+", text)
     added=sum(1 for item in found if keys_store.add_key("gmail", item))
-    await update.message.reply_text(f"✅ {added} Gmails adicionados. Estoque gmail: {keys_store.count_available('gmail')}")
+    total=keys_store.count_available('gmail')
+    await update.message.reply_text(
+        f"✅ {added} Gmails adicionados. Estoque gmail: {total}. "
+        f"Lote de 10: {'disponível' if total >= 10 else 'ainda não, precisa de 10'} "
+        f"(sai desse mesmo estoque).")
 
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
@@ -276,6 +288,18 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     plan_id = context.args[0].strip().lower()
     key = " ".join(context.args[1:]).strip()
+    if plan_id == "gmail10":
+        await update.message.reply_text(
+            "O lote de 10 não tem estoque separado: ele sai do estoque gmail. "
+            "Adicione as contas com /addlote colando a lista, ou uma por vez "
+            "com /addkey gmail EMAIL:SENHA.")
+        return
+    if plan_id == "gmail" and len(re.findall(
+            r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", key)) > 1:
+        await update.message.reply_text(
+            "Isso aí tem vários Gmails juntos. Para não entrar tudo como um só, "
+            "use /addlote e cole a lista inteira.")
+        return
     if plan_id not in PLANS:
         await update.message.reply_text(
             "Plano não reconhecido. Use um destes: teste, 24h, 7d, 15d, 30d\n"
