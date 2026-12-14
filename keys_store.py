@@ -98,3 +98,11 @@ def pop_key(order_id: str, telegram_id: int, plan_id: str) -> str | None:
                 f.write(f"{now}\t{order_id}\t{telegram_id}\t{plan_id}\t{key}\n")
             return key
     return None
+
+def remove_last(plan_id: str) -> bool:
+    with _lock:
+        entries=_read_entries()
+        for i in range(len(entries)-1,-1,-1):
+            if entries[i][0]==plan_id:
+                del entries[i];_write_entries(entries);return True
+    return False
