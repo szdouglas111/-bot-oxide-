@@ -23,6 +23,7 @@ KEYS_FILE = os.path.join(DATA_DIR, "keys.txt")
 KEYS_USED_FILE = os.path.join(DATA_DIR, "keys_used.txt")
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.json")
 REFERRALS_FILE = os.path.join(DATA_DIR, "referrals.json")
+RESELLERS_FILE = os.path.join(DATA_DIR, "resellers.json")
 
 # Planos — lista de preços enviada por Douglas em 2026-12-10.
 # "teste" é a primeira compra para testar, R$ 25.
@@ -55,6 +56,9 @@ PLANS = {
     "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 2.00, "qty": 1, "stock_plan": "gmail"},
     "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
 }
+
+# Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
+RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
 
 REFERRAL_NOTE = ("A cada 2 indicações que comprarem, você ganha R$ 10 de "
                  "desconto na key de 7, 15 ou 30 dias! Pegue seu link "
