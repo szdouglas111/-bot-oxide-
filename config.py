@@ -30,27 +30,27 @@ PLANS = {
     "teste": {
         "label": "Primeira compra para testar",
         "duration": "teste",
-        "price": 25.00,
+        "price": 15.00,
     },
     "24h": {
         "label": "24 horas",
         "duration": "24h",
-        "price": 35.00,
+        "price": 20.00,
     },
     "7d": {
         "label": "7 dias",
         "duration": "7 dias",
-        "price": 99.00,
+        "price": 69.00,
     },
     "15d": {
         "label": "15 dias",
         "duration": "15 dias",
-        "price": 145.00,
+        "price": 99.00,
     },
     "30d": {
         "label": "30 dias",
         "duration": "30 dias",
-        "price": 190.00,
+        "price": 129.00,
     },
     "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 2.00, "qty": 1, "stock_plan": "gmail"},
     "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
