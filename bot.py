@@ -29,6 +29,7 @@ import receipts
 import orders_store
 import referrals
 import resellers
+import reseller_applications
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
                     RESELLER_PRICES, is_admin,
                     validate_config)
@@ -59,6 +60,9 @@ def plans_keyboard(user_id=None) -> InlineKeyboardMarkup:
     if user_id is not None and resellers.is_reseller(user_id):
         buttons.append([InlineKeyboardButton(
             "🤝 Área do revendedor", callback_data="revenda_menu")])
+    else:
+        buttons.append([InlineKeyboardButton(
+            "🤝 Quero ser revendedor", callback_data="app_start")])
     buttons.append([InlineKeyboardButton(
         "👥 Grupo oficial", url="https://t.me/outimooxidechets")])
     buttons.append([InlineKeyboardButton("❓ Suporte", callback_data="support")])
@@ -152,8 +156,10 @@ async def _reseller_gate(update, context, user_id) -> bool:
 async def revenda_cmd(update, context):
     if not await _reseller_gate(update, context, update.effective_user.id):
         await update.message.reply_text(
-            "A área de revenda é só para revendedores autorizados. "
-            "Se você quer revender, fale com o administrador.")
+            "A área de revenda é só para revendedores autorizados.\n"
+            "Quer revender? Faça sua solicitação:",
+            reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+                "🤝 Quero ser revendedor", callback_data="app_start")]]))
         return
     await update.message.reply_text(reseller_text(), reply_markup=reseller_keyboard())
 
@@ -195,6 +201,159 @@ async def revendedores_cmd(update, context):
         +"\n\nRemover: /revendedor_remove ID_DO_TELEGRAM\n"+resellers.WARNING)
 
 
+# ---------------- Solicitação de revendedor (modelo Jarvis) ----------------
+APP_CANCEL_KB = InlineKeyboardMarkup([[InlineKeyboardButton("❌ Cancelar", callback_data="app_cancel")]])
+WHERE_LABELS = {"bot": "Bot", "dm": "Mensagem direta", "other": "Outro"}
+
+def _looks_like_link(t):
+    t = (t or "").strip()
+    return bool(re.search(r"(https?://|www\.|t\.me/|telegram\.me/|@[A-Za-z0-9_]{3,}|[A-Za-z0-9-]+\.[A-Za-z]{2,})", t))
+
+async def _app_begin(update, context, reply):
+    user = update.effective_user
+    if resellers.is_reseller(user.id):
+        await reply("🤝 Você já é revendedor autorizado. Mande /revenda para ver os preços.\n" + resellers.WARNING); return
+    if reseller_applications.pending_for(user.id):
+        await reply("⏳ Sua solicitação de revendedor já foi enviada e está aguardando a decisão do dono. Aguarde a resposta aqui no bot."); return
+    context.user_data["reseller_app"] = {"step": "turnover", "answers": {}}
+    await reply("🤝 Solicitação de revendedor — O ÚLTIMO OXIDE\n\n"
+                "Qual é o seu faturamento mensal em USDT?\n"
+                "Mande só o número. Se ainda não vendeu nada, mande 0.",
+                reply_markup=APP_CANCEL_KB)
+
+async def revendedor_cmd(update, context):
+    if update.effective_chat.type != "private":
+        await update.message.reply_text("Faça a solicitação no privado do bot: @oultimooxide_bot"); return
+    await _app_begin(update, context, update.message.reply_text)
+
+async def solicitacoes_cmd(update, context):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador."); return
+    pend = reseller_applications.list_pending()
+    if not pend:
+        await update.message.reply_text("Nenhuma solicitação de revendedor pendente."); return
+    for a in pend:
+        await update.message.reply_text(_app_admin_text(a), reply_markup=_app_decision_kb(a["id"]))
+
+def _app_admin_text(a):
+    ans = a.get("answers", {})
+    user = ("@" + a["username"]) if a.get("username") else (a.get("first_name") or "sem nome")
+    return ("🤝 Nova solicitação de revendedor\n"
+            f"Quem: {user} (id {a.get('user_id')})\n"
+            f"Faturamento mensal: {ans.get('turnover')} USDT\n"
+            f"Canal/perfil: {ans.get('channel_link')}\n"
+            f"Onde vai vender: {WHERE_LABELS.get(ans.get('where'), ans.get('where'))}\n"
+            f"Local de venda: {ans.get('sales_link')}\n"
+            f"Data: {a.get('created_at','')[:10]}")
+
+def _app_decision_kb(app_id):
+    return InlineKeyboardMarkup([[
+        InlineKeyboardButton("✅ Aprovar", callback_data=f"app_approve:{app_id}"),
+        InlineKeyboardButton("❌ Recusar", callback_data=f"app_reject:{app_id}")]])
+
+async def _app_text_step(update, context):
+    """Retorna True se a mensagem faz parte do fluxo de solicitação."""
+    state = context.user_data.get("reseller_app")
+    if not state or update.effective_chat.type != "private":
+        return False
+    text = (update.message.text or "").strip()
+    step, ans = state["step"], state["answers"]
+    reply = update.message.reply_text
+    if step == "turnover":
+        try:
+            value = float(text.replace(",", ".").replace("USDT", "").strip())
+            if value < 0: raise ValueError
+        except ValueError:
+            await reply("Mande só o número do faturamento mensal em USDT. Exemplo: 200\nSe ainda não vendeu nada, mande 0.", reply_markup=APP_CANCEL_KB); return True
+        ans["turnover"] = int(value) if value == int(value) else value
+        state["step"] = "channel_link"
+        await reply("Mande o link do seu canal ou perfil.", reply_markup=APP_CANCEL_KB); return True
+    if step == "channel_link":
+        if not _looks_like_link(text):
+            await reply("Isso não parece um link. Mande o link do seu canal ou perfil. Exemplo: https://t.me/seucanal", reply_markup=APP_CANCEL_KB); return True
+        ans["channel_link"] = text; state["step"] = "where"
+        await reply("Onde você vai vender as keys?", reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🤖 Bot", callback_data="app_where:bot")],
+            [InlineKeyboardButton("💬 Mensagem direta", callback_data="app_where:dm")],
+            [InlineKeyboardButton("🔗 Outro", callback_data="app_where:other")],
+            [InlineKeyboardButton("❌ Cancelar", callback_data="app_cancel")]])); return True
+    if step == "sales_link":
+        if not _looks_like_link(text):
+            await reply("Isso não parece um link. Mande o link do local onde você vai vender: seu bot, seu perfil ou sua página. Exemplo: https://t.me/seubot", reply_markup=APP_CANCEL_KB); return True
+        ans["sales_link"] = text; state["step"] = "review"
+        await reply("Confira sua solicitação:\n\n"
+                    f"Faturamento mensal: {ans['turnover']} USDT\n"
+                    f"Canal/perfil: {ans['channel_link']}\n"
+                    f"Onde vai vender: {WHERE_LABELS.get(ans.get('where'), ans.get('where'))}\n"
+                    f"Local de venda: {ans['sales_link']}",
+                    reply_markup=InlineKeyboardMarkup([
+                        [InlineKeyboardButton("✅ Enviar solicitação", callback_data="app_submit")],
+                        [InlineKeyboardButton("🔄 Começar de novo", callback_data="app_restart")],
+                        [InlineKeyboardButton("❌ Cancelar", callback_data="app_cancel")]])); return True
+    return True
+
+async def _app_callback(update, context):
+    """Retorna True se o callback é do fluxo de solicitação/aprovação."""
+    query = update.callback_query; data = query.data or ""; user = query.from_user
+    if data == "app_start":
+        if query.message.chat.type != "private":
+            await query.message.reply_text("Faça a solicitação no privado do bot: @oultimooxide_bot"); return True
+        await _app_begin(update, context, query.message.reply_text); return True
+    if data == "app_cancel":
+        context.user_data.pop("reseller_app", None)
+        await query.message.reply_text("Solicitação cancelada. Se quiser, toque em Quero ser revendedor no /start."); return True
+    if data == "app_restart":
+        context.user_data.pop("reseller_app", None)
+        await _app_begin(update, context, query.message.reply_text); return True
+    if data.startswith("app_where:"):
+        state = context.user_data.get("reseller_app")
+        if not state or state.get("step") != "where":
+            await query.message.reply_text("Solicitação não encontrada. Comece de novo pelo /start."); return True
+        state["answers"]["where"] = data.split(":", 1)[1]; state["step"] = "sales_link"
+        await query.message.reply_text("Mande o link do local onde você vai vender: seu bot, seu perfil ou sua página.", reply_markup=APP_CANCEL_KB); return True
+    if data == "app_submit":
+        state = context.user_data.get("reseller_app")
+        if not state or state.get("step") != "review":
+            await query.message.reply_text("Solicitação não encontrada. Comece de novo pelo /start."); return True
+        app = reseller_applications.create(user.id, user.username, user.first_name, state["answers"])
+        context.user_data.pop("reseller_app", None)
+        if app is None:
+            await query.message.reply_text("⏳ Sua solicitação já está aguardando a decisão do dono."); return True
+        await query.message.reply_text(
+            "✅ Solicitação enviada! Ela está aguardando a decisão do dono.\n"
+            "Você recebe a resposta aqui no bot.\n\n" + resellers.WARNING)
+        if ADMIN_TELEGRAM_ID:
+            try:
+                await context.bot.send_message(chat_id=int(ADMIN_TELEGRAM_ID),
+                    text=_app_admin_text(app), reply_markup=_app_decision_kb(app["id"]))
+            except Exception: log.exception("Falha avisar admin solicitação revendedor")
+        return True
+    if data.startswith(("app_approve:", "app_reject:")):
+        if not is_admin(user.id):
+            await query.message.reply_text("Só o administrador decide as solicitações."); return True
+        approve = data.startswith("app_approve:")
+        app = reseller_applications.set_status(data.split(":", 1)[1], "approved" if approve else "rejected")
+        if app is None:
+            await query.message.reply_text("Essa solicitação já foi decidida ou não existe mais."); return True
+        target = app["user_id"]
+        if approve:
+            resellers.add_reseller(target)
+            await query.message.reply_text(f"✅ Revendedor {target} aprovado e autorizado.\n" + resellers.WARNING)
+            try: await context.bot.send_message(chat_id=target, text=
+                "🎉 Sua solicitação foi APROVADA! Você agora é revendedor do O ÚLTIMO OXIDE.\n"
+                "Mande /revenda aqui no bot para ver os preços e comprar.\n" + resellers.WARNING)
+            except Exception: log.exception("Falha avisar revendedor aprovado")
+        else:
+            await query.message.reply_text(f"❌ Solicitação de {target} recusada.")
+            try: await context.bot.send_message(chat_id=target, text=
+                "Obrigado pelo interesse em revender o O ÚLTIMO OXIDE. "
+                "No momento sua solicitação não foi aprovada. "
+                "Você pode continuar comprando normalmente pelo /start.")
+            except Exception: log.exception("Falha avisar revendedor recusado")
+        return True
+    return False
+
+
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "Use /start para ver os planos.\n"
@@ -221,6 +380,8 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     await query.answer()
     user = query.from_user
 
+    if await _app_callback(update, context):
+        return
     if query.data == "support":
         await query.message.reply_text(
             "Para suporte, fale com o administrador do bot. "
@@ -570,6 +731,8 @@ async def ai_reply(update: Update,
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg or text_in.startswith("/"):
         return
+    if msg.text and await _app_text_step(update, context):
+        return
     # Admin no privado mandando vídeo/arquivo = salvar pra entrega, não IA.
     if (msg.chat.type == "private" and update.effective_user
             and is_admin(update.effective_user.id)
@@ -732,6 +895,8 @@ def main() -> None:
     app.add_handler(CommandHandler("revendedor_add", revendedor_add_cmd))
     app.add_handler(CommandHandler("revendedor_remove", revendedor_remove_cmd))
     app.add_handler(CommandHandler("revendedores", revendedores_cmd))
+    app.add_handler(CommandHandler("revendedor", revendedor_cmd))
+    app.add_handler(CommandHandler("solicitacoes", solicitacoes_cmd))
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
