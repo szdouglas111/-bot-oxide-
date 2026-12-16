@@ -28,7 +28,8 @@ def _save(orders: dict) -> None:
 
 
 def create_order(telegram_id: int, plan_id: str, price: float,
-                 mp_payment_id: int | None = None) -> dict:
+                 mp_payment_id: int | None = None,
+                 reseller: bool = False) -> dict:
     order_id = f"OX-{uuid.uuid4().hex[:10].upper()}"
     order = {
         "order_id": order_id,
@@ -36,6 +37,7 @@ def create_order(telegram_id: int, plan_id: str, price: float,
         "plan_id": plan_id,
         "price": price,
         "mp_payment_id": mp_payment_id,
+        "reseller": bool(reseller),
         "status": "pending",  # pending | paid | delivered | out_of_stock
         "key": None,
         "created_at": datetime.now(timezone.utc).isoformat(),
