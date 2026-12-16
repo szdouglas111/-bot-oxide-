@@ -24,6 +24,7 @@ KEYS_USED_FILE = os.path.join(DATA_DIR, "keys_used.txt")
 ORDERS_FILE = os.path.join(DATA_DIR, "orders.json")
 REFERRALS_FILE = os.path.join(DATA_DIR, "referrals.json")
 RESELLERS_FILE = os.path.join(DATA_DIR, "resellers.json")
+APPLICATIONS_FILE = os.path.join(DATA_DIR, "reseller_applications.json")
 
 # Planos — lista de preços enviada por Douglas em 2026-12-10.
 # "teste" é a primeira compra para testar, R$ 25.
