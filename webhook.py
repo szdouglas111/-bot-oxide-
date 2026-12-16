@@ -23,6 +23,7 @@ import keys_store
 import orders_store
 import receipts
 import referrals
+import resellers
 from config import (ADMIN_TELEGRAM_ID, PLANS, TELEGRAM_BOT_TOKEN,
                     WEBHOOK_HOST, WEBHOOK_PORT)
 from payments import get_payment
@@ -102,12 +103,23 @@ def deliver_key(order: dict) -> None:
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
         f"{chr(10).join(chr(96)+k+chr(96) for k in keys)}\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
-    if not order["plan_id"].startswith("gmail"):
-        send_delivery_files(order["telegram_id"])
-    post_receipt(order)
+    if order.get("reseller"):
+        resellers.record_purchase(order["telegram_id"])
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID),
+                    f"🤝 Venda de revendedor entregue: pedido {order['order_id']}, "
+                    f"plano {order['plan_id']}, R$ {order['price']:.2f}".replace(".", ",")
+                    + f", revendedor id {order['telegram_id']}.")
+            except requests.HTTPError:
+                log.exception("Falha ao avisar admin da venda de revenda")
+    else:
+        if not order["plan_id"].startswith("gmail"):
+            send_delivery_files(order["telegram_id"])
+        post_receipt(order)
     # Indicação: conta a compra para quem indicou.
     try:
-        counted = referrals.count_purchase(
+        counted = None if order.get("reseller") else referrals.count_purchase(
             order["order_id"], order["telegram_id"])
         if counted:
             referrer_id, total = counted
