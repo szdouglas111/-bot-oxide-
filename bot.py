@@ -28,7 +28,9 @@ import keys_store
 import receipts
 import orders_store
 import referrals
-from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE, is_admin,
+import resellers
+from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
+                    RESELLER_PRICES, is_admin,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
 
@@ -37,7 +39,7 @@ logging.basicConfig(level=logging.INFO,
 log = logging.getLogger("oultimooxide")
 
 
-def plans_keyboard() -> InlineKeyboardMarkup:
+def plans_keyboard(user_id=None) -> InlineKeyboardMarkup:
     buttons = []
     for plan_id, p in PLANS.items():
         price = f"{p['price']:.2f}".replace(".", ",")
@@ -54,6 +56,9 @@ def plans_keyboard() -> InlineKeyboardMarkup:
         buttons.append([InlineKeyboardButton(
             label, callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
+    if user_id is not None and resellers.is_reseller(user_id):
+        buttons.append([InlineKeyboardButton(
+            "🤝 Área do revendedor", callback_data="revenda_menu")])
     buttons.append([InlineKeyboardButton(
         "👥 Grupo oficial", url="https://t.me/outimooxidechets")])
     buttons.append([InlineKeyboardButton("❓ Suporte", callback_data="support")])
@@ -91,12 +96,12 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             referrals.register(update.effective_user.id, referrer_id)
     try:
         await update.message.reply_text(
-            welcome_text().replace("*", ""), reply_markup=plans_keyboard())
+            welcome_text().replace("*", ""), reply_markup=plans_keyboard(update.effective_user.id))
     except Exception:
         log.exception("Falha no /start, enviando menu simples")
         await update.message.reply_text(
             "O ÚLTIMO OXIDE — escolha um plano:",
-            reply_markup=plans_keyboard())
+            reply_markup=plans_keyboard(update.effective_user.id))
 
 
 async def indicacao_cmd(update: Update,
@@ -111,6 +116,83 @@ async def indicacao_cmd(update: Update,
         "A cada 2 indicações que comprarem, você ganha R$ 10 de "
         "desconto na key de 7, 15 ou 30 dias, aplicado "
         "automaticamente na compra.")
+
+
+def reseller_keyboard() -> InlineKeyboardMarkup:
+    buttons=[]
+    for plan_id, price in RESELLER_PRICES.items():
+        label=("🔑 REVENDA KEY DE 1 DIA" if plan_id=="24h"
+               else f"🔑 REVENDA KEY DE {PLANS[plan_id]['duration'].upper()}")
+        buttons.append([InlineKeyboardButton(
+            f"{label} · R$ {price:.2f}".replace(".",","),
+            callback_data=f"revplan:{plan_id}", api_kwargs={"style":"success"})])
+    return InlineKeyboardMarkup(buttons)
+
+def reseller_text() -> str:
+    return ("🤝 ÁREA DO REVENDEDOR\n"
+            "Preços só para revendedor autorizado. Não compartilhe esta tabela.\n\n"
+            + resellers.WARNING + "\n\n"
+            "Escolha o plano para gerar o Pix. Depois do pagamento, "
+            "a key chega aqui automaticamente.")
+
+async def _reseller_gate(update, context, user_id) -> bool:
+    ok, cut = resellers.check_and_cut(user_id)
+    if cut:
+        msg=("⛔ Seu acesso de revendedor foi cortado automaticamente: "
+             "passaram 7 dias sem venda/compra.\n" + resellers.WARNING +
+             "\nFale com o administrador se quiser voltar.")
+        try: await context.bot.send_message(chat_id=user_id, text=msg)
+        except Exception: log.exception("Falha avisar revendedor cortado")
+        if ADMIN_TELEGRAM_ID:
+            try: await context.bot.send_message(chat_id=int(ADMIN_TELEGRAM_ID),
+                text=f"⛔ Revendedor {user_id} cortado automaticamente (7 dias sem venda/compra).")
+            except Exception: log.exception("Falha avisar admin corte revendedor")
+    return ok
+
+async def revenda_cmd(update, context):
+    if not await _reseller_gate(update, context, update.effective_user.id):
+        await update.message.reply_text(
+            "A área de revenda é só para revendedores autorizados. "
+            "Se você quer revender, fale com o administrador.")
+        return
+    await update.message.reply_text(reseller_text(), reply_markup=reseller_keyboard())
+
+async def revendedor_add_cmd(update, context):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador."); return
+    try: target=int(context.args[0])
+    except (IndexError,ValueError):
+        await update.message.reply_text("Uso: /revendedor_add ID_DO_TELEGRAM\nExemplo: /revendedor_add 123456789"); return
+    if resellers.add_reseller(target):
+        await update.message.reply_text(
+            f"✅ Revendedor {target} autorizado. Peça para ele mandar /revenda aqui no bot.\n"
+            + resellers.WARNING)
+        try: await context.bot.send_message(chat_id=target, text=
+            "🤝 Você foi autorizado como revendedor do O ÚLTIMO OXIDE.\n"
+            "Mande /revenda aqui no bot para ver os preços.\n"+resellers.WARNING)
+        except Exception: log.exception("Falha avisar novo revendedor")
+    else:
+        await update.message.reply_text(f"O usuário {target} já é revendedor autorizado.")
+
+async def revendedor_remove_cmd(update, context):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador."); return
+    try: target=int(context.args[0])
+    except (IndexError,ValueError):
+        await update.message.reply_text("Uso: /revendedor_remove ID_DO_TELEGRAM"); return
+    await update.message.reply_text(
+        f"✅ Revendedor {target} removido." if resellers.remove_reseller(target)
+        else f"O usuário {target} não estava na lista de revendedores.")
+
+async def revendedores_cmd(update, context):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("Comando restrito ao administrador."); return
+    ids=resellers.list_resellers()
+    if not ids:
+        await update.message.reply_text("Nenhum revendedor autorizado ainda.\nPara autorizar: /revendedor_add ID_DO_TELEGRAM"); return
+    await update.message.reply_text("🤝 Revendedores autorizados:\n"
+        +"\n".join(f"• {i}" for i in ids)
+        +"\n\nRemover: /revendedor_remove ID_DO_TELEGRAM\n"+resellers.WARNING)
 
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -145,19 +227,35 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "Se tiver um pedido, informe o código dele (ex.: OX-XXXXXXXXXX).")
         return
 
+    if query.data == "revenda_menu":
+        if not await _reseller_gate(update, context, user.id):
+            await query.message.reply_text("A área de revenda é só para revendedores autorizados.")
+            return
+        await query.message.reply_text(reseller_text(), reply_markup=reseller_keyboard())
+        return
+    is_reseller_order = query.data.startswith("revplan:")
+    if is_reseller_order and not await _reseller_gate(update, context, user.id):
+        await query.message.reply_text(
+            "Preço de revenda só para revendedor autorizado. Use /start para ver os planos normais.")
+        return
     plan_id = query.data.split(":", 1)[1]
     plan = PLANS.get(plan_id)
     if not plan:
         await query.message.reply_text("Plano não encontrado. Use /start.")
         return
 
-    if plan_id == "teste":
+    if is_reseller_order and plan_id not in RESELLER_PRICES:
+        await query.message.reply_text("Plano de revenda não encontrado. Use /revenda.")
+        return
+    if plan_id == "teste" and not is_reseller_order:
         previous = orders_store.list_orders_for_user(user.id)
         if any(o.get("status") in ("paid", "delivered") for o in previous):
             await query.message.reply_text(
                 "A primeira compra para testar é só para quem ainda não "
                 "comprou. Como você já comprou, escolha o plano de "
-                "24 horas — R$ 35,00, ou outro plano no /start.")
+                + f"24 horas — R$ {PLANS['24h']['price']:.2f}".replace(
+                    ".", ",")
+                + ", ou outro plano no /start.")
             return
 
     if keys_store.count_available(plan.get("stock_plan", plan_id)) < plan.get("qty", 1):
@@ -176,23 +274,23 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 log.exception("Falha ao avisar admin sobre estoque zerado")
         return
 
-    price = plan["price"]
+    price = RESELLER_PRICES[plan_id] if is_reseller_order else plan["price"]
     # Desconto de indicação: R$ 10 só nos planos de 7, 15 e 30 dias.
     # O crédito é só RESERVADO para este pedido: ele só é gasto
     # quando o pagamento confirma. Se o cliente gerar o Pix e não
     # pagar, o desconto volta em vez de sumir.
-    wants_discount = (plan_id in ("7d", "15d", "30d")
+    wants_discount = (not is_reseller_order and plan_id in ("7d", "15d", "30d")
                       and referrals.credits_for(user.id) > 0)
     if wants_discount:
         price = round(price - 10.0, 2)
-    order = orders_store.create_order(user.id, plan_id, price)
+    order = orders_store.create_order(user.id, plan_id, price, reseller=is_reseller_order)
     discount = 0.0
     if wants_discount:
         if referrals.reserve_credit(user.id, order["order_id"]):
             discount = 10.0
         else:
             # Crédito acabou entre a checagem e a reserva: preço cheio.
-            price = plan["price"]
+            price = RESELLER_PRICES[plan_id] if is_reseller_order else plan["price"]
             orders_store.update_order(order["order_id"], price=price)
     if discount:
         await query.message.reply_text(
@@ -369,8 +467,11 @@ async def welcome(update: Update,
         await msg.reply_text(
             f"Bem-vindo(a), {name}! 👋\n"
             "🔥 O ÚLTIMO OXIDE — key AQUA para Oxide (Android com root)\n"
-            "💰 Teste R$ 25 · 24h R$ 35 · 7 dias R$ 99 · "
-            "15 dias R$ 145 · 30 dias R$ 190\n"
+            f"💰 Teste R$ {PLANS['teste']['price']:.0f} · "
+            f"24h R$ {PLANS['24h']['price']:.0f} · "
+            f"7 dias R$ {PLANS['7d']['price']:.0f} · "
+            f"15 dias R$ {PLANS['15d']['price']:.0f} · "
+            f"30 dias R$ {PLANS['30d']['price']:.0f}\n"
             "🛒 Comprar com entrega automática: @oultimooxide_bot\n"
             "❓ Dúvida? Pergunta aqui no grupo que a gente responde.")
 
@@ -406,6 +507,17 @@ async def _daily_summary(app) -> None:
     last_sent = None
     while True:
         await asyncio.sleep(60)
+        try:
+            for cut_id in resellers.cut_expired():
+                for chat_id, text in (
+                    (cut_id, "⛔ Seu acesso de revendedor foi cortado automaticamente: "
+                             "passaram 7 dias sem venda/compra.\n" + resellers.WARNING),
+                    (ADMIN_TELEGRAM_ID, f"⛔ Revendedor {cut_id} cortado automaticamente (7 dias sem venda/compra).")):
+                    if chat_id:
+                        try: await app.bot.send_message(chat_id=int(chat_id), text=text)
+                        except Exception: log.exception("Falha avisar corte revendedor")
+        except Exception:
+            log.exception("Falha corte revendedores vencidos")
         # Lembrete de Pix pendente (30 min a 24h, uma vez por pedido).
         try:
             now_utc = datetime.now(timezone.utc)
@@ -616,6 +728,10 @@ def main() -> None:
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
     app.add_handler(CommandHandler("indicacao", indicacao_cmd))
+    app.add_handler(CommandHandler("revenda", revenda_cmd))
+    app.add_handler(CommandHandler("revendedor_add", revendedor_add_cmd))
+    app.add_handler(CommandHandler("revendedor_remove", revendedor_remove_cmd))
+    app.add_handler(CommandHandler("revendedores", revendedores_cmd))
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
