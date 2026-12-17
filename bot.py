@@ -23,6 +23,7 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
                           ContextTypes, MessageHandler, filters)
 
 import ai_chat
+import daily_post
 import delivery_files
 import keys_store
 import receipts
@@ -609,8 +610,39 @@ async def receipts_here_cmd(update: Update,
         return
     msg = update.message
     receipts.save(msg.chat_id, msg.message_thread_id)
+    daily_post.remember_group(msg.chat_id)
     await msg.reply_text(
         "✅ Comprovantes de venda serão postados aqui automaticamente.")
+
+
+async def grupoaqui_cmd(update: Update,
+                        context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin marca o grupo oficial (post diário vai pro tópico geral)."""
+    if not is_admin(update.effective_user.id):
+        return
+    msg = update.message
+    if msg.chat.type == "private":
+        await msg.reply_text(
+            "Manda /grupoaqui dentro do grupo, no tópico geral.")
+        return
+    daily_post.remember_group(msg.chat_id)
+    await msg.reply_text(
+        "✅ Grupo salvo. Todo dia às 10h posto a oferta aqui no geral. "
+        "Pra testar agora, manda /postdiario no meu privado.")
+
+
+async def postdiario_cmd(update: Update,
+                         context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin força o post diário de hoje agora (teste)."""
+    if not is_admin(update.effective_user.id):
+        return
+    msg = update.message
+    if msg.chat.type != "private":
+        daily_post.remember_group(msg.chat_id)
+    ok, reason = await daily_post.post_now(context.bot, force=True)
+    await msg.reply_text(
+        "✅ Post diário enviado no grupo (tópico geral)."
+        if ok else f"⚠️ Não postei: {reason}.")
 
 
 _flood: dict[int, list[float]] = {}
@@ -705,6 +737,10 @@ async def _daily_summary(app) -> None:
                               "gere outro."))
         except Exception:
             log.exception("Falha no lembrete de Pix pendente")
+        try:
+            await daily_post.maybe_post(app.bot)
+        except Exception:
+            log.exception("Falha no post diário do grupo")
         now_br = datetime.now(timezone(timedelta(hours=-3)))
         if now_br.hour == 21 and last_sent != now_br.date():
             last_sent = now_br.date()
@@ -728,6 +764,8 @@ async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
     msg = update.message
+    if msg and msg.chat.type != "private":
+        daily_post.remember_group(msg.chat_id)
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg or text_in.startswith("/"):
         return
@@ -888,6 +926,8 @@ def main() -> None:
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
     app.add_handler(CommandHandler("addlote", addlote_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
+    app.add_handler(CommandHandler("grupoaqui", grupoaqui_cmd))
+    app.add_handler(CommandHandler("postdiario", postdiario_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
     app.add_handler(CommandHandler("indicacao", indicacao_cmd))
