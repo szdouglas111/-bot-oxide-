@@ -1,9 +1,8 @@
 """Post diário no grupo do Telegram (tópico geral) do O ÚLTIMO OXIDE.
 
 Todo dia a partir das 10:00 (America/Sao_Paulo, UTC-3 como no resto do
-bot) posta uma mensagem curta de vendas, girando entre 7 textos, com
-preços puxados de PLANS (config.py) — se o preço mudar, o post muda
-junto. O destino é o chat_id já salvo em receipts.json (mesmo grupo do
+bot) posta uma mensagem curta de vendas, sorteando entre as 3 mensagens exatas que o Douglas
+mandou em 2026-12-17 (verbatim, com o link completo do bot no fim). O destino é o chat_id já salvo em receipts.json (mesmo grupo do
 tópico Comprovante), postado SEM message_thread_id, ou seja, no tópico
 geral. Se ainda não houver grupo salvo, o bot aprende o grupo quando vê
 mensagem nele ou quando o admin manda /grupoaqui no grupo, e avisa o
@@ -16,10 +15,11 @@ Admin pode forçar o post de hoje com /postdiario.
 import json
 import logging
 import os
+import random
 from datetime import datetime, timedelta, timezone
 
 import receipts
-from config import ADMIN_TELEGRAM_ID, DATA_DIR, PLANS
+from config import ADMIN_TELEGRAM_ID, DATA_DIR
 
 log = logging.getLogger("oultimooxide-daily-post")
 
@@ -64,55 +64,19 @@ def group_chat_id() -> int | None:
         return None
 
 
-def _price(plan_id: str) -> str:
-    value = float(PLANS[plan_id]["price"])
-    if value == int(value):
-        return f"R$ {int(value)}"
-    return "R$ " + f"{value:.2f}".replace(".", ",")
+MESSAGES = [
+    '🔥🚀 COMECE O WIPE DO JEITO CERTO! 🚀🔥\n\n🔑 Garanta já sua KEY MENSAL e venha conhecer o MOD do Último Oxide Cheats! 💥 Prepare-se para o próximo wipe e confira nossos planos!\n\n⚡ Não deixe para última hora! 📩 Chama no privado, adquira sua Key e saiba mais!\n\n💣 Último Oxide Cheats — sua próxima experiência começa aqui!',
+    '🔥 AQUA MENU — OXIDE 🔥\n\n⚡ LISTA COMPLETA DE RECURSOS\n\n👁️ 1. VISUAIS (ESP)\n\n- 🦴 Esqueleto 3D\n- 🎨 Cor ao ficar visível\n- 👤 Nomes dos jogadores\n- 📍 Linhas (Tracer)\n- 🔫 Arma na mão (ícone)\n- 😴 Mostrar jogadores dormindo\n- 🚫 Ignorar aliados\n\n🤖 2. BOTS E ANIMAIS\n\n- 🤖 ESP Bots e Cientistas\n- 🐺 ESP Animais Selvagens\n\n📡 3. ALERTAS E RADAR\n\n- 🎯 Alerta de Mira Inimiga\n- 🗺️ Mini-Radar (Mapa 2D)\n\n🎒 4. ITENS E RECURSOS\n\n- 💣 ESP C4 e Bazooka (7 cores)\n- 🛡️ ESP Armadura e Mochila (5 itens)\n- 💀 Cadáver Inimigo (Caveira)\n- 🌿 Cânhamo\n- 🍄 Cogumelo\n- 🍒 Cereja (Baga)\n- 🎃 Abóbora\n- 🎒 Itens Caídos (Mochila)\n- 🔑 Cartão-chave e Piñata\n\n🎯 5. MIRA (AIM)\n\n- 🎯 Aim por memória\n- 🔮 Bala Mágica (Magic Bullet)\n- 🔫 Tiro Automático\n- ⏱️ Stop Time\n\n⚙️ Prioridade de Alvo\n\n- 🎯 Aim no Inimigo Mais Próximo\n- 👁️ Aim Só em Alvos Visíveis\n- ⚔️ Priorizar Inimigo que Mira em Você\n- 🎯 Zona de Tiro Automático (FOV do Magic)\n\n⏱️ Stop Time\n\n- Ativar Stop Time\n- Alcance do Auto Stop Time\n- Alcance de Aim do Stop Time\n- 👊 Magic Melee (Golpe Silencioso na Cabeça)\n- 📏 Alcance Extra\n\n🎯 Balística\n\n- 🚀 Antecipação (Alvo + Movimento Próprio)\n- 📉 Compensação de Queda\n\n🌾 6. AUTO FARM\n\n🪨 Coleta Automática de Recursos\n\n- Enxofre\n- Metal\n- Pedra\n- Madeira\n\n🔄 Movimento e Respawn Automáticos\n\n- Respawn Automático\n- Movimento Automático até Minério / Árvore\n\n🔁 Loop de EXP\n\n- Suicídio com Machado Quebrado\n- Respawn\n\n🎮 CONTROLES\n\n- 🔫 ATIRAR ou ESPAÇO: atirar\n- 🎯 ADS ou Z: mirar\n- 🔄 R: recarregar\n- 🎵 M: música\n\n🔥 AQUA MENU — RECURSOS E CONFIGURAÇÕES PARA OXIDE',
+    '🚨💎 𝐔́𝐋𝐓𝐈𝐌𝐎 𝐎𝐗𝐈𝐃𝐄 𝐂𝐇𝐄𝐀𝐓𝐒 💎🚨\n\n🔥 CONTA PARA OXIDE DISPONÍVEIS! 🔥\n\n🎮 Vários níveis disponíveis!\n💰 Preços acessíveis!\n⚡ Compra rápida e atendimento no privado!\n\n👀 Tá procurando uma conta? Aqui pode estar a sua!\n\n📩 CHAMA NO PRIVADO E GARANTE A SUA!\n\n💎🔥 Não perde tempo, aproveita!\n\n✨ 𝐔́𝐋𝐓𝐈𝐌𝐎 𝐎𝐗𝐈𝐃𝐄 𝐂𝐇𝐄𝐀𝐓𝐒 ✨',
+]
 
 
-def _prices_line() -> str:
-    return (f"🔑 Teste {_price('teste')} · 24h {_price('24h')} · "
-            f"7 dias {_price('7d')} · 15 dias {_price('15d')} · "
-            f"30 dias {_price('30d')}")
-
-
-def _gmail_line() -> str:
-    return (f"📧 Gmail: 1 por {_price('gmail')} · "
-            f"lote com 10 por {_price('gmail10')}")
-
-
-def message_for(day) -> str:
-    """Texto do dia: gira entre 7 variantes pelo dia do ano."""
-    prices = _prices_line()
-    gmail = _gmail_line()
-    buy = f"🛒 Comprar com entrega automática no Pix:\n{BOT_LINK}"
-    variants = [
-        ("🔥 Bom dia, família O ÚLTIMO OXIDE! 🔥\n"
-         "Oferta rolando nas keys AQUA pra Oxide 👇\n"
-         f"{prices}\n{gmail}\n{buy}"),
-        ("🚀 Loja aberta, rapaziada!\n"
-         "Key AQUA pra Oxide com entrega automática depois do Pix 👇\n"
-         f"{prices}\n{gmail}\n{buy}"),
-        ("💰 Preço de hoje no O ÚLTIMO OXIDE 👇\n"
-         f"{prices}\n{gmail}\n"
-         "Pagou no Pix, a key chega na hora no bot.\n"
-         f"{buy}"),
-        ("👋 Passando pra lembrar: tem key e Gmail na loja!\n"
-         f"{prices}\n{gmail}\n{buy}\n"
-         "❓ Dúvida? Pergunta aqui no grupo que a gente responde."),
-        ("🎮 Bora jogar Oxide hoje?\n"
-         "Keys AQUA nos planos 👇\n"
-         f"{prices}\n{gmail}\n{buy}"),
-        ("🤝 Indica um amigo e ganha desconto!\n"
-         "A cada 2 indicações que comprarem, R$ 10 de desconto na key "
-         "de 7, 15 ou 30 dias. Pega teu link com /indicacao no bot.\n"
-         f"{prices}\n{gmail}\n{buy}"),
-        ("🔥 O ÚLTIMO OXIDE na área! 🔥\n"
-         "Atendimento e suporte aqui no grupo, compra automática no bot 👇\n"
-         f"{prices}\n{gmail}\n{buy}"),
-    ]
-    return variants[day.timetuple().tm_yday % len(variants)]
+def message_for(day=None) -> str:
+    """Sorteia uma das 3 mensagens do Douglas; link completo no fim."""
+    text = random.choice(MESSAGES)
+    if BOT_LINK not in text:
+        text = text.rstrip() + "\n\n" + BOT_LINK
+    return text
 
 
 async def _notify_admin(bot, state: dict, text: str, today: str) -> None:
