@@ -114,9 +114,17 @@ def deliver_key(order: dict) -> None:
             except requests.HTTPError:
                 log.exception("Falha ao avisar admin da venda de revenda")
     else:
+        # Comprovante primeiro e isolado: falha nos arquivos de
+        # entrega nao pode impedir o comprovante de postar.
+        try:
+            post_receipt(order)
+        except Exception:
+            log.exception("Falha ao postar comprovante %s", order["order_id"])
         if not order["plan_id"].startswith("gmail"):
-            send_delivery_files(order["telegram_id"])
-        post_receipt(order)
+            try:
+                send_delivery_files(order["telegram_id"])
+            except Exception:
+                log.exception("Falha nos arquivos de entrega %s", order["order_id"])
     # Indicação: conta a compra para quem indicou.
     try:
         counted = None if order.get("reseller") else referrals.count_purchase(
@@ -153,6 +161,14 @@ def post_receipt(order: dict) -> None:
     """Posta comprovante da venda no tópico marcado pelo admin."""
     dest = receipts.load()
     if not dest.get("chat_id"):
+        log.warning("Comprovante sem destino: rode /comprovanteaqui no topico")
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID),
+                    "⚠️ Venda entregue mas comprovante nao postou: destino nao configurado. "
+                    "Mande /comprovanteaqui dentro do topico Comprovante.")
+            except Exception:
+                log.exception("Falha ao avisar admin do comprovante sem destino")
         return
     plan = PLANS.get(order["plan_id"], {})
     price = f"{order['price']:.2f}".replace(".", ",")
@@ -172,8 +188,16 @@ def post_receipt(order: dict) -> None:
             f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendMessage",
             json=payload, timeout=30)
         resp.raise_for_status()
-    except requests.HTTPError:
+    except Exception:
         log.exception("Falha ao postar comprovante %s", order["order_id"])
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID),
+                    "⚠️ Falha ao postar comprovante da venda "
+                    f"{order['order_id']}. Confira se o bot e admin do grupo "
+                    "e mande /comprovanteaqui no topico Comprovante.")
+            except Exception:
+                log.exception("Falha ao avisar admin do comprovante")
 
 
 @app.route("/webhook/mercadopago", methods=["POST"])
