@@ -941,6 +941,42 @@ async def ai_reply(update: Update,
         if text_in.strip().lower().startswith("/ensinar"):
             album["teach"] = True
             album["note"] = text_in.strip()[len("/ensinar"):].strip()
+        if getattr(msg, "forward_origin", None):
+            # Pacote encaminhado de outro canal também ensina, sem legenda.
+            album["teach"] = True
+            if text_in and not text_in.startswith("/"):
+                album["note"] = text_in[:300]
+        return
+    # Admin no privado encaminha postagem de outro canal = IA aprende dela
+    # (texto ou foto), sem precisar tirar print nem escrever legenda.
+    if (msg.chat.type == "private" and update.effective_user
+            and is_admin(update.effective_user.id)
+            and getattr(msg, "forward_origin", None)
+            and (msg.text or msg.photo)):
+        learned = None
+        try:
+            if msg.photo:
+                f = await context.bot.get_file(msg.photo[-1].file_id)
+                data = bytes(await f.download_as_bytearray())
+                learned = await asyncio.to_thread(
+                    ai_chat.extract_teaching_from_image, data,
+                    text_in[:300] if text_in else "")
+            if not learned and text_in:
+                learned = await asyncio.to_thread(
+                    ai_chat.extract_teaching_from_text, text_in)
+        except Exception:
+            log.exception("Falha ao aprender de mensagem encaminhada")
+        if not learned:
+            await msg.reply_text(
+                "Não consegui aprender dessa mensagem encaminhada, Douglas. "
+                "Tenta encaminhar de novo ou manda como print com a legenda "
+                "/ensinar.")
+            return
+        total = ai_chat.add_teaching(learned)
+        await msg.reply_text(
+            f"✅ Aprendi da mensagem encaminhada! Agora são {total} "
+            f"ensinamento(s).\nO que eu aprendi: {learned[:500]}\n"
+            "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
         return
     # Admin no privado manda print com legenda /ensinar = IA aprende do print.
     if (msg.chat.type == "private" and update.effective_user
