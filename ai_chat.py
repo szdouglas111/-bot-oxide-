@@ -406,3 +406,40 @@ def extract_teaching_from_image(image_bytes, caption=""):
         except Exception:
             log.exception("Falha Gemini ensinar print")
     return None
+
+def extract_teaching_from_text(raw_text):
+    """Admin encaminha postagem de outro canal: limpa e resume como
+    ensinamento, sem contatos/links de outras lojas/keys."""
+    raw = " ".join((raw_text or "").split())[:4000]
+    if len(raw) < 10:
+        return None
+    if not GEMINI_API_KEY:
+        return raw[:MAX_TEACHING_CHARS]
+    q = ("Resuma em português, em no máximo 900 caracteres, o conhecimento "
+         "útil de suporte/vendas desta postagem encaminhada pelo dono da "
+         "loja, como regra/resposta que a IA deve usar com clientes. Não "
+         "copie nomes, contatos, links de outras lojas, senhas, keys ou "
+         "promessas de key grátis. Se não houver nada útil, responda só: "
+         "NADA.\n\nPostagem:\n" + raw)
+    for model in [GEMINI_MODEL] + GEMINI_FALLBACKS:
+        try:
+            r = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                headers={"x-goog-api-key": GEMINI_API_KEY,
+                         "Content-Type": "application/json"},
+                json={"contents": [{"role": "user", "parts": [{"text": q}]}],
+                      "generationConfig": {"maxOutputTokens": 400,
+                                           "temperature": 0.2}},
+                timeout=60)
+            if r.status_code == 200:
+                parts = r.json().get("candidates", [{}])[0].get(
+                    "content", {}).get("parts", [])
+                t = "".join(x.get("text", "") for x in parts).strip()
+                t = " ".join(t.split())[:MAX_TEACHING_CHARS]
+                if t and t.upper() != "NADA" and len(t) >= 10:
+                    return t
+                return None
+            log.warning("Gemini ensinar texto %s: HTTP %s", model, r.status_code)
+        except Exception:
+            log.exception("Falha Gemini ensinar texto")
+    return raw[:MAX_TEACHING_CHARS]
