@@ -820,6 +820,52 @@ async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 
+# Álbum de prints pra ensinar: Telegram manda cada foto separada, com o
+# mesmo media_group_id. Juntamos por alguns segundos e aprendemos de todas.
+_teach_albums: dict[str, dict] = {}
+
+async def _process_teach_album(context, key: str) -> None:
+    await asyncio.sleep(4)
+    album = _teach_albums.pop(key, None)
+    if not album or not album.get("teach"):
+        return
+    learned_items = []
+    failed = 0
+    for file_id in album["file_ids"][:10]:
+        try:
+            f = await context.bot.get_file(file_id)
+            data = bytes(await f.download_as_bytearray())
+            learned = await asyncio.to_thread(
+                ai_chat.extract_teaching_from_image, data, album.get("note", ""))
+        except Exception:
+            log.exception("Falha ao aprender de print do álbum")
+            learned = None
+        if learned:
+            try:
+                ai_chat.add_teaching(learned)
+                learned_items.append(learned)
+            except Exception:
+                log.exception("Falha ao salvar ensinamento do álbum")
+                failed += 1
+        else:
+            failed += 1
+    total = len(ai_chat.list_teachings())
+    if learned_items:
+        lines = [f"{i}. {x[:220]}" for i, x in enumerate(learned_items, 1)]
+        text = (f"✅ Aprendi de {len(learned_items)} print(s) do pacote! "
+                f"Agora são {total} ensinamento(s).\n" + "\n".join(lines))
+        if failed:
+            text += f"\n⚠️ {failed} print(s) não consegui ler."
+        text += "\nVer todos: /ensinamentos · Tirar um: /desensinar NUMERO"
+    else:
+        text = ("Não consegui aprender dos prints desse pacote, Douglas. "
+                "Manda prints mais nítidos, selecionando até 10 fotos com "
+                "a legenda /ensinar.")
+    try:
+        await context.bot.send_message(chat_id=album["chat_id"], text=text[:4000])
+    except Exception:
+        log.exception("Falha ao avisar aprendizado do álbum")
+
 async def ensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Admin ensina a IA direto no privado: /ensinar texto do ensinamento."""
     if not is_admin(update.effective_user.id):
@@ -877,6 +923,24 @@ async def ai_reply(update: Update,
         daily_post.remember_group(msg.chat_id)
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg:
+        return
+    # Admin no privado manda pacote de até 10 prints (álbum) com legenda
+    # /ensinar numa das fotos = aprende de todas, sem enviar uma por uma.
+    if (msg.chat.type == "private" and update.effective_user
+            and is_admin(update.effective_user.id) and msg.photo
+            and getattr(msg, "media_group_id", None)):
+        key = str(msg.media_group_id)
+        album = _teach_albums.get(key)
+        if album is None:
+            album = {"chat_id": msg.chat_id, "file_ids": [],
+                     "teach": False, "note": ""}
+            _teach_albums[key] = album
+            asyncio.create_task(_process_teach_album(context, key))
+        if msg.photo[-1].file_id not in album["file_ids"]:
+            album["file_ids"].append(msg.photo[-1].file_id)
+        if text_in.strip().lower().startswith("/ensinar"):
+            album["teach"] = True
+            album["note"] = text_in.strip()[len("/ensinar"):].strip()
         return
     # Admin no privado manda print com legenda /ensinar = IA aprende do print.
     if (msg.chat.type == "private" and update.effective_user
