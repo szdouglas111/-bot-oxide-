@@ -536,6 +536,31 @@ async def addlote_cmd(update, context):
         f"Lote de 10: {'disponível' if total >= 10 else 'ainda não, precisa de 10'} "
         f"(sai desse mesmo estoque).")
 
+def _extract_key_from_supplier_text(text):
+    """Extrai só a key do texto colado do fornecedor.
+
+    Retorna (key, gmail_bonus_detectado, erro). Aceita "Key: ABC123" e
+    "Key Root:\nABC123" no meio do textão, ou a key sozinha (um token).
+    Link ou texto comprido sem "Key:" é recusado pra não entrar lixo
+    no estoque. O Gmail bônus do texto NÃO é guardado aqui.
+    """
+    raw = (text or "").strip()
+    bonus = bool(re.search(
+        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw)
+        or re.search(r"gmail\s+gr[áa]tis", raw, re.IGNORECASE))
+    m = re.search(
+        r"(?i)\bkey(?:\s+root)?\s*:\s*`?\s*"
+        r"([A-Za-z0-9][A-Za-z0-9._-]{2,})", raw)
+    if m:
+        return m.group(1).strip("`.,;"), bonus, None
+    if re.search(r"(://|\bwww\.|\bt\.me/)", raw, re.IGNORECASE) \
+            or raw.startswith("@"):
+        return None, bonus, "link"
+    if len(raw.split()) == 1 and raw:
+        return raw.strip("`"), bonus, None
+    return None, bonus, "sem_key"
+
+
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
@@ -565,10 +590,44 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             "Plano não reconhecido. Use um destes: teste, 24h, 7d, 15d, 30d\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI")
         return
+    extracted = False
+    gmail_bonus = False
+    if plan_id != "gmail":
+        # Douglas cola o texto inteiro do fornecedor ("Key: 123456" +
+        # Gmail grátis): guarda só a key, nunca o textão.
+        raw_text = update.message.text or ""
+        parts = raw_text.split(None, 2)
+        payload = parts[2] if len(parts) > 2 else key
+        found, gmail_bonus, err = _extract_key_from_supplier_text(payload)
+        if err == "link":
+            await update.message.reply_text(
+                "⚠️ Isso parece um link, não uma key. Não adicionei nada. "
+                "Confira e mande a key de verdade: /addkey PLANO SUA-KEY-AQUI")
+            return
+        if err or not found:
+            await update.message.reply_text(
+                "⚠️ Não achei a key nesse texto, então não adicionei nada. "
+                "Mande só a key (/addkey PLANO SUA-KEY-AQUI) ou cole o texto "
+                "do fornecedor com \"Key:\" na frente do código.")
+            return
+        extracted = found != key
+        key = found
     if keys_store.add_key(plan_id, key):
-        await update.message.reply_text(
+        lines = [
             f"✅ Key de {PLANS[plan_id]['label']} adicionada. "
-            f"Estoque desse plano: {keys_store.count_available(plan_id)}")
+            f"Estoque desse plano: {keys_store.count_available(plan_id)}"]
+        if extracted:
+            if update.effective_chat and \
+                    update.effective_chat.type == "private":
+                lines.append(f"Extraí só a key do texto: {key}")
+            else:
+                lines.append("Extraí só a key do texto colado.")
+        if gmail_bonus:
+            lines.append(
+                "Vi um Gmail bônus nesse texto, mas não guardei ele. "
+                "Se quiser pôr no estoque, adicione separado com "
+                "/addkey gmail EMAIL:SENHA.")
+        await update.message.reply_text("\n".join(lines))
     else:
         await update.message.reply_text(
             "Não consegui adicionar (key vazia ou já estava no estoque).")
