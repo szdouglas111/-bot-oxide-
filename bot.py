@@ -819,6 +819,56 @@ async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await asyncio.to_thread(ai_chat.diagnose))
 
 
+
+async def ensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin ensina a IA direto no privado: /ensinar texto do ensinamento."""
+    if not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text("Ensina no privado do bot, Douglas, pra ninguém ver."); return
+    text = " ".join(context.args or []).strip()
+    if len(text) < 3:
+        await update.message.reply_text(
+            "Uso: /ensinar e o texto que a IA deve aprender.\n"
+            "Exemplo: /ensinar Horário de atendimento é das 8h às 22h.\n"
+            "Com print: manda a foto no privado com a legenda /ensinar."); return
+    try:
+        total = ai_chat.add_teaching(text)
+    except Exception:
+        log.exception("Falha ao salvar ensinamento")
+        await update.message.reply_text("Não consegui salvar agora. Tenta de novo em instantes."); return
+    await update.message.reply_text(
+        f"✅ Aprendido! Agora são {total} ensinamento(s) valendo nas respostas da IA.\n"
+        "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
+
+async def ensinamentos_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text("Vê no privado do bot, Douglas."); return
+    items = ai_chat.list_teachings()
+    if not items:
+        await update.message.reply_text("Nenhum ensinamento ainda. Manda /ensinar e o texto."); return
+    lines = [f"{i}. {x[:180]}" for i, x in enumerate(items, 1)]
+    await update.message.reply_text(
+        "🧠 Ensinamentos da IA:\n" + "\n".join(lines)
+        + "\n\nTirar um: /desensinar NUMERO")
+
+async def desensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text("Tira no privado do bot, Douglas."); return
+    number = None
+    if context.args:
+        try: number = int(context.args[0])
+        except ValueError:
+            await update.message.reply_text("Uso: /desensinar NUMERO (o número que aparece no /ensinamentos)."); return
+    removed = ai_chat.remove_teaching(number)
+    if removed is None:
+        await update.message.reply_text("Não achei esse ensinamento. Vê a lista no /ensinamentos."); return
+    await update.message.reply_text(f"🗑️ Tirei este ensinamento:\n{removed[:300]}")
+
 async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
@@ -826,7 +876,39 @@ async def ai_reply(update: Update,
     if msg and msg.chat.type != "private":
         daily_post.remember_group(msg.chat_id)
     text_in = (msg.text or msg.caption or "") if msg else ""
-    if not msg or text_in.startswith("/"):
+    if not msg:
+        return
+    # Admin no privado manda print com legenda /ensinar = IA aprende do print.
+    if (msg.chat.type == "private" and update.effective_user
+            and is_admin(update.effective_user.id) and msg.photo
+            and text_in.strip().lower().startswith("/ensinar")):
+        note = text_in.strip()[len("/ensinar"):].strip()
+        try:
+            f = await context.bot.get_file(msg.photo[-1].file_id)
+            data = bytes(await f.download_as_bytearray())
+            learned = await asyncio.to_thread(
+                ai_chat.extract_teaching_from_image, data, note)
+        except Exception:
+            log.exception("Falha ao aprender do print")
+            learned = None
+        if not learned:
+            await msg.reply_text(
+                "Não consegui aprender desse print, Douglas. Manda um print "
+                "mais nítido, com a legenda /ensinar, ou ensina por texto: "
+                "/ensinar e o texto.")
+            return
+        try:
+            total = ai_chat.add_teaching(learned)
+        except Exception:
+            log.exception("Falha ao salvar ensinamento do print")
+            await msg.reply_text("Li o print, mas não consegui salvar agora. Tenta de novo em instantes.")
+            return
+        await msg.reply_text(
+            f"✅ Aprendi do print! Agora são {total} ensinamento(s).\n"
+            f"O que eu aprendi: {learned[:500]}\n"
+            "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
+        return
+    if text_in.startswith("/"):
         return
     if msg.text and await _app_text_step(update, context):
         return
@@ -988,6 +1070,9 @@ def main() -> None:
     app.add_handler(CommandHandler("grupoaqui", grupoaqui_cmd))
     app.add_handler(CommandHandler("postdiario", postdiario_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
+    app.add_handler(CommandHandler("ensinar", ensinar_cmd))
+    app.add_handler(CommandHandler("ensinamentos", ensinamentos_cmd))
+    app.add_handler(CommandHandler("desensinar", desensinar_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
     app.add_handler(CommandHandler("indicacao", indicacao_cmd))
     app.add_handler(CommandHandler("revenda", revenda_cmd))
