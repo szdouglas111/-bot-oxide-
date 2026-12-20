@@ -18,7 +18,9 @@ import time
 from datetime import datetime, timedelta, timezone
 
 import requests
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import (BotCommand, BotCommandScopeAllPrivateChats,
+                      BotCommandScopeDefault, InlineKeyboardButton,
+                      InlineKeyboardMarkup, MenuButtonCommands, Update)
 from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
                           ContextTypes, MessageHandler, filters)
 
@@ -41,9 +43,11 @@ logging.basicConfig(level=logging.INFO,
 log = logging.getLogger("oultimooxide")
 
 
-def plans_keyboard(user_id=None) -> InlineKeyboardMarkup:
+def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
     buttons = []
     for plan_id, p in PLANS.items():
+        if plan_ids is not None and plan_id not in plan_ids:
+            continue
         price = f"{p['price']:.2f}".replace(".", ",")
         if plan_id == "teste":
             label = f"🔑 COMPRAR KEY TESTE 1 DIA · R$ {price}"
@@ -58,6 +62,8 @@ def plans_keyboard(user_id=None) -> InlineKeyboardMarkup:
         buttons.append([InlineKeyboardButton(
             label, callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
+    if plan_ids is not None:
+        return InlineKeyboardMarkup(buttons)
     if user_id is not None and resellers.is_reseller(user_id):
         buttons.append([InlineKeyboardButton(
             "🤝 Área do revendedor", callback_data="revenda_menu")])
@@ -90,6 +96,103 @@ def welcome_text() -> str:
     return "\n".join(lines)
 
 
+
+# ---------------- Menu de comandos (público) ----------------
+# Só o que a loja já tem. Comandos de admin NÃO entram aqui.
+PUBLIC_COMMANDS = [
+    BotCommand("start", "🚀 Painel e menu principal"),
+    BotCommand("comprar", "🔑 Comprar uma Key Root"),
+    BotCommand("gmail", "📧 Comprar Gmail"),
+    BotCommand("contas", "🔥 Contas Oxide de nível alto"),
+    BotCommand("meuspedidos", "🧾 Meus pedidos"),
+    BotCommand("indicacao", "🎁 Indicação e desconto"),
+    BotCommand("revendedor", "🤝 Quero ser revendedor"),
+    BotCommand("revenda", "💼 Área do revendedor"),
+    BotCommand("grupo", "👥 Grupo oficial da loja"),
+    BotCommand("suporte", "❓ Suporte / ajuda"),
+]
+
+BOT_LINK = "https://t.me/oultimooxide_bot"
+GROUP_LINK = "https://t.me/outimooxidechets"
+WHATSAPP_LINK = "https://wa.me/5549999617665"
+
+
+async def _private_only(update) -> bool:
+    """True se é privado. No grupo, manda a pessoa pro privado do bot."""
+    if update.effective_chat.type == "private":
+        return True
+    await update.message.reply_text(
+        "🛒 Esse comando é no privado do bot, pra sua compra ficar só com você:\n"
+        + BOT_LINK,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            "🤖 Abrir o bot no privado", url=BOT_LINK)]]))
+    return False
+
+
+async def comprar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
+    await update.message.reply_text(
+        "🔑 *KEY ROOT — SÓ PARA DISPOSITIVOS COM ROOT*\n"
+        "Escolha o plano para gerar o Pix. Depois do pagamento confirmado, "
+        "a key chega aqui automaticamente.".replace("*", ""),
+        reply_markup=plans_keyboard(
+            update.effective_user.id,
+            plan_ids=("teste", "24h", "7d", "15d", "30d")))
+
+
+async def gmail_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
+    await update.message.reply_text(
+        "📧 Gmail avulso, com entrega automática aqui no bot.\n"
+        "Escolha 1 unidade ou o lote com 10:",
+        reply_markup=plans_keyboard(
+            update.effective_user.id, plan_ids=("gmail", "gmail10")))
+
+
+async def contas_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    # Conta level NÃO é vendida no bot (expira, não fica em estoque):
+    # sempre direciona pro WhatsApp do Douglas.
+    await update.message.reply_text(
+        "🔥 Contas Oxide de nível alto\n\n"
+        "Lv30 R$ 35 · Lv22 R$ 20 · Lv21 R$ 18 · Lv20 R$ 17\n"
+        "Lv19 R$ 15 · Lv16 a Lv18 R$ 15 · Lv14 e Lv15 R$ 10\n\n"
+        "Conta level não é vendida aqui no bot, porque ela expira. "
+        "Chama o Douglas no WhatsApp:\n" + WHATSAPP_LINK + "\n\n"
+        "⚠️ Conta feita com Gmail temporário, validade curta "
+        "(poucos dias) e sem garantia contra ban usando hack.",
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            "💬 Chamar no WhatsApp", url=WHATSAPP_LINK)]]))
+
+
+async def grupo_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "👥 Grupo oficial O ÚLTIMO OXIDE — vendas, novidades, "
+        "comprovantes e suporte:\n" + GROUP_LINK,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            "👥 Entrar no grupo oficial", url=GROUP_LINK)]]))
+
+
+async def suporte_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "❓ Para suporte, chama no privado do bot:\n" + BOT_LINK + "\n"
+            "Ou pergunta aqui no grupo oficial: " + GROUP_LINK,
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton("🤖 Suporte no privado do bot", url=BOT_LINK)],
+                [InlineKeyboardButton("👥 Grupo oficial", url=GROUP_LINK)]]))
+        return
+    await update.message.reply_text(
+        "❓ Suporte O ÚLTIMO OXIDE\n\n"
+        "Escreve sua dúvida aqui mesmo nesta conversa que o atendimento "
+        "responde. Se for sobre um pedido, manda o código dele "
+        "(ex.: OX-XXXXXXXXXX).\n\n"
+        "Grupo oficial: " + GROUP_LINK,
+        reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
+            "👥 Grupo oficial", url=GROUP_LINK)]]))
+
+
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if context.args and context.args[0].startswith("ref_"):
         try:
@@ -99,6 +202,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if referrer_id and not orders_store.list_orders_for_user(
                 update.effective_user.id):
             referrals.register(update.effective_user.id, referrer_id)
+    if update.effective_chat.type != "private":
+        await _private_only(update)
+        return
     try:
         await update.message.reply_text(
             welcome_text().replace("*", ""), reply_markup=plans_keyboard(update.effective_user.id))
@@ -111,6 +217,8 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def indicacao_cmd(update: Update,
                         context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
     user_id = update.effective_user.id
     total = referrals.count_for(user_id)
     await update.message.reply_text(
@@ -155,6 +263,8 @@ async def _reseller_gate(update, context, user_id) -> bool:
     return ok
 
 async def revenda_cmd(update, context):
+    if not await _private_only(update):
+        return
     if not await _reseller_gate(update, context, update.effective_user.id):
         await update.message.reply_text(
             "A área de revenda é só para revendedores autorizados.\n"
@@ -357,12 +467,21 @@ async def _app_callback(update, context):
 
 async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "Use /start para ver os planos.\n"
-        "Use /meuspedidos para ver seus pedidos.\n"
-        "Dúvidas? Fale com o suporte pelo botão no /start.")
+        "🚀 /start — Painel e menu principal\n"
+        "🔑 /comprar — Comprar uma Key Root\n"
+        "📧 /gmail — Comprar Gmail\n"
+        "🔥 /contas — Contas Oxide de nível alto\n"
+        "🧾 /meuspedidos — Meus pedidos\n"
+        "🎁 /indicacao — Indicação e desconto\n"
+        "🤝 /revendedor — Quero ser revendedor\n"
+        "💼 /revenda — Área do revendedor\n"
+        "👥 /grupo — Grupo oficial da loja\n"
+        "❓ /suporte — Suporte / ajuda")
 
 
 async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
     orders = orders_store.list_orders_for_user(update.effective_user.id)
     if not orders:
         await update.message.reply_text("Você ainda não tem pedidos.")
@@ -1154,11 +1273,27 @@ def main() -> None:
         raise SystemExit("Defina TELEGRAM_BOT_TOKEN no ambiente. Veja o README.md.")
 
     async def _post_init(app_):
+        try:
+            await app_.bot.set_my_commands(
+                PUBLIC_COMMANDS, scope=BotCommandScopeDefault())
+            await app_.bot.set_my_commands(
+                PUBLIC_COMMANDS, scope=BotCommandScopeAllPrivateChats())
+            await app_.bot.set_chat_menu_button(
+                menu_button=MenuButtonCommands())
+            log.info("Menu de comandos configurado (%d comandos).",
+                     len(PUBLIC_COMMANDS))
+        except Exception:
+            log.exception("Falha ao configurar o menu de comandos")
         asyncio.create_task(_daily_summary(app_))
 
     app = (Application.builder().token(TELEGRAM_BOT_TOKEN)
            .post_init(_post_init).build())
     app.add_handler(CommandHandler("start", start))
+    app.add_handler(CommandHandler("comprar", comprar_cmd))
+    app.add_handler(CommandHandler("gmail", gmail_cmd))
+    app.add_handler(CommandHandler("contas", contas_cmd))
+    app.add_handler(CommandHandler("grupo", grupo_cmd))
+    app.add_handler(CommandHandler("suporte", suporte_cmd))
     app.add_handler(CommandHandler("ajuda", help_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("meuspedidos", my_orders))
