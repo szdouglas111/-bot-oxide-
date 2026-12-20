@@ -14,6 +14,7 @@ servidor sempre ligado (VPS, Render, Railway etc.) — não basta
 rodar no celular ou no computador de casa sem expor a porta.
 """
 import logging
+from datetime import datetime, timezone
 
 import requests
 from flask import Flask, jsonify, request
@@ -102,7 +103,8 @@ def deliver_key(order: dict) -> None:
                 log.exception("Falha ao avisar admin sobre venda sem estoque")
         log.warning("Pagamento aprovado sem estoque: %s", order["order_id"])
         return
-    update_fields = {"status": "delivered", "key": key}
+    update_fields = {"status": "delivered", "key": key,
+                     "delivered_at": datetime.now(timezone.utc).isoformat()}
     if bonuses:
         # Guardado no pedido só para recuperação manual se o envio falhar;
         # nunca aparece em comprovante nem em /meuspedidos.
