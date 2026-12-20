@@ -913,6 +913,35 @@ async def resumo_cmd(update: Update,
     await update.message.reply_text(sales_summary_text())
 
 
+# Aviso de vencimento da key (renovação): duração e antecedência por plano.
+# Gmail não entra. Pedidos antigos sem delivered_at são ignorados (sem spam).
+EXPIRY_PLANS = {
+    "teste": (timedelta(days=1), timedelta(hours=3)),
+    "24h": (timedelta(days=1), timedelta(hours=3)),
+    "7d": (timedelta(days=7), timedelta(hours=24)),
+    "15d": (timedelta(days=15), timedelta(hours=24)),
+    "30d": (timedelta(days=30), timedelta(hours=24)),
+}
+
+
+def expiry_reminder_due(order: dict, now_utc: datetime) -> bool:
+    """True se o pedido entregue está na janela de aviso de vencimento."""
+    spec = EXPIRY_PLANS.get(order.get("plan_id"))
+    if not spec or order.get("status") != "delivered":
+        return False
+    if order.get("expiry_reminded"):
+        return False
+    try:
+        delivered = datetime.fromisoformat(order.get("delivered_at") or "")
+    except ValueError:
+        return False
+    if delivered.tzinfo is None:
+        delivered = delivered.replace(tzinfo=timezone.utc)
+    duration, lead = spec
+    expiry = delivered + duration
+    return expiry - lead <= now_utc < expiry
+
+
 async def _daily_summary(app) -> None:
     last_sent = None
     while True:
@@ -954,6 +983,37 @@ async def _daily_summary(app) -> None:
                               "gere outro."))
         except Exception:
             log.exception("Falha no lembrete de Pix pendente")
+        # Aviso de vencimento da key (uma vez por pedido, flag persistida).
+        try:
+            now_utc = datetime.now(timezone.utc)
+            for order in orders_store.list_all_orders():
+                if not expiry_reminder_due(order, now_utc):
+                    continue
+                orders_store.update_order(
+                    order["order_id"], expiry_reminded=True)
+                plan_id = order["plan_id"]
+                plan = PLANS.get(plan_id, {})
+                if order.get("reseller"):
+                    await app.bot.send_message(
+                        chat_id=order["telegram_id"],
+                        text=("⏰ Sua key de revenda de "
+                              f"{plan.get('duration', plan_id)} está "
+                              "perto de vencer.\nRenove na área do "
+                              "revendedor: /revenda"))
+                    continue
+                lead_txt = ("cerca de 3 horas" if plan_id in ("teste", "24h")
+                            else "cerca de 1 dia")
+                renew_ids = (["24h", "7d", "15d", "30d"]
+                             if plan_id == "teste" else [plan_id])
+                await app.bot.send_message(
+                    chat_id=order["telegram_id"],
+                    text=("⏰ Sua key está perto de vencer!\n"
+                          f"Plano: {plan.get('label', plan_id)} — "
+                          f"vence em {lead_txt}.\n"
+                          "Renove agora pra não ficar sem acesso:"),
+                    reply_markup=plans_keyboard(plan_ids=renew_ids))
+        except Exception:
+            log.exception("Falha no aviso de vencimento")
         try:
             await daily_post.maybe_post(app.bot)
         except Exception:
