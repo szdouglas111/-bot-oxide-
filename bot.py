@@ -619,6 +619,7 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         await update.message.reply_text("Comando restrito ao administrador.")
         return
     counts = keys_store.count_by_plan()
+    bonus_counts = keys_store.count_bonus_by_plan()
     lines = ["📦 Estoque de keys por plano"]
     for plan_id, plan in PLANS.items():
         if plan_id == "gmail10":
@@ -627,7 +628,10 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 f"• gmail10 (Gmail lote 10): usa o estoque gmail "
                 f"({counts['gmail']} no total, dá pra {counts['gmail'] // 10} lote(s))")
         else:
-            lines.append(f"• {plan_id} ({plan['label']}): {counts[plan_id]}")
+            bonus_note = (f" ({bonus_counts[plan_id]} com Gmail bônus)"
+                          if bonus_counts.get(plan_id) else "")
+            lines.append(f"• {plan_id} ({plan['label']}): "
+                         f"{counts[plan_id]}{bonus_note}")
     lines.append(f"Já entregues: {keys_store.count_used()}")
     lines.append("")
     lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
@@ -641,8 +645,15 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 async def removerultima_cmd(update, context):
     if not is_admin(update.effective_user.id): return
     plan=(context.args[0].lower() if context.args else "gmail")
-    ok=keys_store.remove_last(plan)
-    await update.message.reply_text(f"Removida a última de {plan}. Estoque: {keys_store.count_available(plan)}" if ok else "Nada pra remover.")
+    removed = keys_store.remove_last_entry(plan)
+    if removed:
+        _key, bonus = removed
+        extra = " O Gmail bônus pareado saiu junto." if bonus else ""
+        await update.message.reply_text(
+            f"Removida a última de {plan}.{extra} "
+            f"Estoque: {keys_store.count_available(plan)}")
+    else:
+        await update.message.reply_text("Nada pra remover.")
 
 async def addlote_cmd(update, context):
     if not is_admin(update.effective_user.id): return
@@ -656,28 +667,41 @@ async def addlote_cmd(update, context):
         f"(sai desse mesmo estoque).")
 
 def _extract_key_from_supplier_text(text):
-    """Extrai só a key do texto colado do fornecedor.
+    """Extrai key + Gmail bônus do texto colado do fornecedor.
 
-    Retorna (key, gmail_bonus_detectado, erro). Aceita "Key: ABC123" e
-    "Key Root:\nABC123" no meio do textão, ou a key sozinha (um token).
+    Retorna (key, gmail_bonus, validade_bonus, erro). Aceita
+    "Key: ABC123" / "Key Root:\nABC123" e bônus nos formatos
+    "EMAIL|SENHA" ou "EMAIL:SENHA" (ex.: "Gmail grátis (Email|Pass):").
     Link ou texto comprido sem "Key:" é recusado pra não entrar lixo
-    no estoque. O Gmail bônus do texto NÃO é guardado aqui.
+    no estoque. O bônus é pareado com a key e entregue junto com ela;
+    ele NÃO entra no estoque gmail avulso.
     """
     raw = (text or "").strip()
-    bonus = bool(re.search(
-        r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", raw)
-        or re.search(r"gmail\s+gr[áa]tis", raw, re.IGNORECASE))
+    bonus = None
+    m_bonus = re.search(
+        r"([A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}[|:][^\s`]+)",
+        raw)
+    if m_bonus:
+        bonus = m_bonus.group(1).strip("`").rstrip(").,;]")
+    validity = None
+    m_validity = re.search(
+        r"(?i)(?:dura|validade|válido por|valido por)\s*:?\s*"
+        r"([0-9]+\s*(?:[-–—a]\s*[0-9]+\s*)?(?:horas?|h|dias?))",
+        raw)
+    if m_validity:
+        validity = re.sub(r"\s+", " ", m_validity.group(1)).strip()
+        validity = validity.replace("–", "-").replace("—", "-")
     m = re.search(
         r"(?i)\bkey(?:\s+root)?\s*:\s*`?\s*"
         r"([A-Za-z0-9][A-Za-z0-9._-]{2,})", raw)
     if m:
-        return m.group(1).strip("`.,;"), bonus, None
+        return m.group(1).strip("`.,;"), bonus, validity, None
     if re.search(r"(://|\bwww\.|\bt\.me/)", raw, re.IGNORECASE) \
             or raw.startswith("@"):
-        return None, bonus, "link"
+        return None, bonus, validity, "link"
     if len(raw.split()) == 1 and raw:
-        return raw.strip("`"), bonus, None
-    return None, bonus, "sem_key"
+        return raw.strip("`"), bonus, validity, None
+    return None, bonus, validity, "sem_key"
 
 
 async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -710,14 +734,16 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             "Exemplo: /addkey 7d SUA-KEY-AQUI")
         return
     extracted = False
-    gmail_bonus = False
+    gmail_bonus = None
+    bonus_validity = None
+    bonus_duplicate = False
     if plan_id != "gmail":
         # Douglas cola o texto inteiro do fornecedor ("Key: 123456" +
-        # Gmail grátis): guarda só a key, nunca o textão.
+        # Gmail grátis): guarda a key e o bônus pareado, nunca o textão.
         raw_text = update.message.text or ""
         parts = raw_text.split(None, 2)
         payload = parts[2] if len(parts) > 2 else key
-        found, gmail_bonus, err = _extract_key_from_supplier_text(payload)
+        found, gmail_bonus, bonus_validity, err = _extract_key_from_supplier_text(payload)
         if err == "link":
             await update.message.reply_text(
                 "⚠️ Isso parece um link, não uma key. Não adicionei nada. "
@@ -731,7 +757,13 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
         extracted = found != key
         key = found
-    if keys_store.add_key(plan_id, key):
+    if gmail_bonus and keys_store.bonus_exists(gmail_bonus):
+        # Mesmo bônus já pareado/avulso: adiciona só a key, sem duplicar.
+        bonus_duplicate = True
+        gmail_bonus = None
+        bonus_validity = None
+    if keys_store.add_key(plan_id, key, bonus=gmail_bonus,
+                          bonus_validity=bonus_validity):
         lines = [
             f"✅ Key de {PLANS[plan_id]['label']} adicionada. "
             f"Estoque desse plano: {keys_store.count_available(plan_id)}"]
@@ -742,10 +774,17 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             else:
                 lines.append("Extraí só a key do texto colado.")
         if gmail_bonus:
+            validity_note = (f" (dura {bonus_validity})"
+                             if bonus_validity else "")
             lines.append(
-                "Vi um Gmail bônus nesse texto, mas não guardei ele. "
-                "Se quiser pôr no estoque, adicione separado com "
-                "/addkey gmail EMAIL:SENHA.")
+                f"🎁 Gmail bônus guardado junto com essa key{validity_note}: "
+                "ele vai ser entregue junto pro cliente que comprar ela, "
+                "e não entrou no estoque gmail avulso.")
+        elif bonus_duplicate:
+            lines.append(
+                "⚠️ Vi um Gmail bônus nesse texto, mas ele já estava "
+                "guardado no estoque, então não dupliquei. A key entrou "
+                "sem bônus pareado.")
         await update.message.reply_text("\n".join(lines))
     else:
         await update.message.reply_text(
