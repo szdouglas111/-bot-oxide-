@@ -73,9 +73,15 @@ def deliver_key(order: dict) -> None:
     qty = plan.get("qty", 1)
     stock_plan = plan.get("stock_plan", order["plan_id"])
     keys = []
+    bonuses = []  # (gmail_bonus, validade) pareados com as keys entregues
     for _ in range(qty):
-        k = keys_store.pop_key(order["order_id"], order["telegram_id"], stock_plan)
-        if k: keys.append(k)
+        entry = keys_store.pop_key_entry(
+            order["order_id"], order["telegram_id"], stock_plan)
+        if entry:
+            k, bonus, validity = entry
+            keys.append(k)
+            if bonus:
+                bonuses.append((bonus, validity))
     key = "\n".join(keys) if len(keys) == qty else None
     if not key:
         orders_store.update_order(order["order_id"], status="out_of_stock")
@@ -96,13 +102,34 @@ def deliver_key(order: dict) -> None:
                 log.exception("Falha ao avisar admin sobre venda sem estoque")
         log.warning("Pagamento aprovado sem estoque: %s", order["order_id"])
         return
-    orders_store.update_order(order["order_id"], status="delivered", key=key)
-    send_telegram_message(
-        order["telegram_id"],
+    update_fields = {"status": "delivered", "key": key}
+    if bonuses:
+        # Guardado no pedido só para recuperação manual se o envio falhar;
+        # nunca aparece em comprovante nem em /meuspedidos.
+        update_fields["bonus_gmail"] = "\n".join(b for b, _v in bonuses)
+    orders_store.update_order(order["order_id"], **update_fields)
+    delivery_text = (
         f"✅ Pagamento confirmado! Pedido {order['order_id']}\n"
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
         f"{chr(10).join(chr(96)+k+chr(96) for k in keys)}\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
+    if bonuses:
+        # Bônus vai junto na mesma entrega (inclusive revendedor, que só
+        # pula arquivos/comprovante). Dentro de crases p/ copiar fácil e
+        # não quebrar o Markdown com "_" do e-mail.
+        bonus_lines = ["", "🎁 Gmail bônus (Email|Senha):"]
+        for bonus, validity in bonuses:
+            bonus_lines.append(chr(96) + bonus.replace(chr(96), "") + chr(96))
+            if validity:
+                bonus_lines.append(
+                    f"⏰ Atenção: esse Gmail é temporário, dura {validity}. "
+                    "Use logo.")
+            else:
+                bonus_lines.append(
+                    "⏰ Atenção: esse Gmail é temporário (geralmente "
+                    "24-48 horas). Use logo.")
+        delivery_text += "\n" + "\n".join(bonus_lines)
+    send_telegram_message(order["telegram_id"], delivery_text)
     if order.get("reseller"):
         resellers.record_purchase(order["telegram_id"])
         if ADMIN_TELEGRAM_ID:
