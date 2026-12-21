@@ -4,6 +4,7 @@ Cria um pagamento Pix e consulta o status de um pagamento.
 Nenhum token fica aqui: o access token vem de MERCADO_PAGO_ACCESS_TOKEN.
 """
 import uuid
+from datetime import datetime, timedelta, timezone
 
 import requests
 
@@ -32,7 +33,13 @@ def create_pix_payment(order_id: str, amount: float, description: str,
       - point_of_interaction.transaction_data.qr_code_base64: QR code (imagem)
     Levanta requests.HTTPError se a API recusar (ex.: token inválido).
     """
+    # Pix vale 1 hora (o padrao do Mercado Pago e 24h: cliente que
+    # gera e nao paga fica pendente ate o dia seguinte, com preco e
+    # estoque ja podendo ter mudado). Minimo aceito: 30 minutos.
+    expira = (datetime.now(timezone(timedelta(hours=-3)))
+              + timedelta(hours=1))
     payload = {
+        "date_of_expiration": expira.isoformat(timespec="milliseconds"),
         "transaction_amount": round(float(amount), 2),
         "description": description,
         "payment_method_id": "pix",
