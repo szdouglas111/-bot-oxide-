@@ -38,5 +38,24 @@ def set_status(app_id,status):
                 a["status"]=status; a["decided_at"]=datetime.now(timezone.utc).isoformat()
                 _save(apps); return dict(a)
     return None
+def approved_for(user_id):
+    """Solicitação aprovada mais recente do usuário (aguardando o pacote)."""
+    with _lock:
+        found = None
+        for a in _load():
+            if a.get("user_id")==int(user_id) and a.get("status")=="approved":
+                found = a
+        return dict(found) if found else None
+def mark_package_paid(user_id):
+    """Marca a solicitação aprovada como concluída após o pacote entregue."""
+    with _lock:
+        apps=_load(); changed=False
+        for a in apps:
+            if a.get("user_id")==int(user_id) and a.get("status")=="approved":
+                a["status"]="package_paid"
+                a["package_paid_at"]=datetime.now(timezone.utc).isoformat()
+                changed=True
+        if changed: _save(apps)
+        return changed
 def list_pending():
     with _lock: return [a for a in _load() if a.get("status")=="pending"]
