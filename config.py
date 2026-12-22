@@ -61,6 +61,14 @@ PLANS = {
 # Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
 RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
 
+# Pacote de entrada do revendedor (aprovado por Douglas 2026-12-22):
+# 1 key de cada plano de revenda; total R$ 255. Só candidatos com
+# solicitação aprovada veem/compram; a área /revenda libera após o Pix.
+RESELLER_PACKAGE_PLAN_ID = "revenda_pacote"
+RESELLER_PACKAGE_PLANS = tuple(RESELLER_PRICES)  # ("24h", "7d", "15d", "30d")
+RESELLER_PACKAGE_PRICE = round(sum(RESELLER_PRICES.values()), 2)  # 255.00
+RESELLER_PACKAGE_LABEL = "Pacote de entrada do revendedor (1 key de cada plano)"
+
 REFERRAL_NOTE = ("A cada 2 indicações que comprarem, você ganha R$ 10 de "
                  "desconto na key de 7, 15 ou 30 dias! Pegue seu link "
                  "com /indicacao.")
