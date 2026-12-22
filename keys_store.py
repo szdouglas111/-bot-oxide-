@@ -160,6 +160,34 @@ def pop_key_entry(order_id: str, telegram_id: int,
     return None
 
 
+def pop_package_entries(order_id: str, telegram_id: int,
+                        plan_ids) -> list[tuple[str, str, "str | None", "str | None"]] | None:
+    """Retira 1 key de cada plano, tudo ou nada (pacote do revendedor).
+
+    Se faltar key de qualquer plano, não retira nenhuma e retorna None.
+    Retorna [(plano, key, bonus, validade), ...] na ordem de plan_ids.
+    """
+    with _lock:
+        entries = _read_entries()
+        chosen = []
+        remaining = list(entries)
+        for plan_id in plan_ids:
+            for i, entry in enumerate(remaining):
+                if entry[0] == plan_id:
+                    chosen.append(entry)
+                    del remaining[i]
+                    break
+            else:
+                return None
+        _write_entries(remaining)
+        now = datetime.now(timezone.utc).isoformat()
+        with open(KEYS_USED_FILE, "a", encoding="utf-8") as f:
+            for plan_id, key, bonus, _validity in chosen:
+                marker = "\tbonus_gmail=sim" if bonus else ""
+                f.write(f"{now}\t{order_id}\t{telegram_id}\t{plan_id}\t{key}{marker}\n")
+        return chosen
+
+
 def pop_key(order_id: str, telegram_id: int, plan_id: str) -> str | None:
     """Compatibilidade: só a key, sem o bônus pareado."""
     entry = pop_key_entry(order_id, telegram_id, plan_id)
