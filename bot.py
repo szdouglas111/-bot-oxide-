@@ -34,6 +34,8 @@ import referrals
 import resellers
 import reseller_applications
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
+                    RESELLER_PACKAGE_LABEL, RESELLER_PACKAGE_PLAN_ID,
+                    RESELLER_PACKAGE_PLANS, RESELLER_PACKAGE_PRICE,
                     RESELLER_PRICES, is_admin,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
@@ -248,6 +250,30 @@ def reseller_text() -> str:
             "Escolha o plano para gerar o Pix. Depois do pagamento, "
             "a key chega aqui automaticamente.")
 
+def _package_offer_text() -> str:
+    lines = ["🎉 Sua solicitação foi APROVADA!",
+             "",
+             "Para se tornar revendedor, compre o pacote de entrada:",
+             "1 key de cada plano de revenda:"]
+    for plan_id in RESELLER_PACKAGE_PLANS:
+        dur = "1 dia" if plan_id == "24h" else PLANS[plan_id]["duration"]
+        price = f"{RESELLER_PRICES[plan_id]:.2f}".replace(".", ",")
+        lines.append(f"• Key de {dur} — R$ {price}")
+    total = f"{RESELLER_PACKAGE_PRICE:.2f}".replace(".", ",")
+    lines += [f"Total do pacote: R$ {total} via Pix.",
+              "",
+              "Depois do pagamento confirmado, as 4 keys chegam aqui "
+              "e sua área de revendedor (/revenda) é liberada.",
+              "",
+              resellers.WARNING]
+    return "\n".join(lines)
+
+def _package_keyboard() -> InlineKeyboardMarkup:
+    total = f"{RESELLER_PACKAGE_PRICE:.2f}".replace(".", ",")
+    return InlineKeyboardMarkup([[InlineKeyboardButton(
+        f"📦 COMPRAR PACOTE DE ENTRADA · R$ {total}",
+        callback_data="revpkg", api_kwargs={"style": "success"})]])
+
 async def _reseller_gate(update, context, user_id) -> bool:
     ok, cut = resellers.check_and_cut(user_id)
     if cut:
@@ -266,6 +292,10 @@ async def revenda_cmd(update, context):
     if not await _private_only(update):
         return
     if not await _reseller_gate(update, context, update.effective_user.id):
+        if reseller_applications.approved_for(update.effective_user.id):
+            await update.message.reply_text(
+                _package_offer_text(), reply_markup=_package_keyboard())
+            return
         await update.message.reply_text(
             "A área de revenda é só para revendedores autorizados.\n"
             "Quer revender? Faça sua solicitação:",
@@ -324,6 +354,8 @@ async def _app_begin(update, context, reply):
     user = update.effective_user
     if resellers.is_reseller(user.id):
         await reply("🤝 Você já é revendedor autorizado. Mande /revenda para ver os preços.\n" + resellers.WARNING); return
+    if reseller_applications.approved_for(user.id):
+        await reply(_package_offer_text(), reply_markup=_package_keyboard()); return
     if reseller_applications.pending_for(user.id):
         await reply("⏳ Sua solicitação de revendedor já foi enviada e está aguardando a decisão do dono. Aguarde a resposta aqui no bot."); return
     context.user_data["reseller_app"] = {"step": "turnover", "answers": {}}
@@ -448,11 +480,15 @@ async def _app_callback(update, context):
             await query.message.reply_text("Essa solicitação já foi decidida ou não existe mais."); return True
         target = app["user_id"]
         if approve:
-            resellers.add_reseller(target)
-            await query.message.reply_text(f"✅ Revendedor {target} aprovado e autorizado.\n" + resellers.WARNING)
-            try: await context.bot.send_message(chat_id=target, text=
-                "🎉 Sua solicitação foi APROVADA! Você agora é revendedor do O ÚLTIMO OXIDE.\n"
-                "Mande /revenda aqui no bot para ver os preços e comprar.\n" + resellers.WARNING)
+            # Aprovado != revendedor ainda: libera só após pagar o pacote
+            # de entrada (1 key de cada plano, R$ 255) — ver webhook.
+            await query.message.reply_text(
+                f"✅ Solicitação de {target} aprovada. Ele recebeu o botão "
+                "do pacote de entrada (1 key de cada plano, R$ 255,00); "
+                "a área /revenda libera só depois do pagamento.\n"
+                + resellers.WARNING)
+            try: await context.bot.send_message(chat_id=target,
+                text=_package_offer_text(), reply_markup=_package_keyboard())
             except Exception: log.exception("Falha avisar revendedor aprovado")
         else:
             await query.message.reply_text(f"❌ Solicitação de {target} recusada.")
@@ -489,8 +525,11 @@ async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lines = []
     for o in orders[-10:]:
         plan = PLANS.get(o["plan_id"], {})
+        label = (RESELLER_PACKAGE_LABEL
+                 if o["plan_id"] == RESELLER_PACKAGE_PLAN_ID
+                 else plan.get('label', o['plan_id']))
         lines.append(
-            f"• {o['order_id']} — {plan.get('label', o['plan_id'])} — "
+            f"• {o['order_id']} — {label} — "
             f"R$ {o['price']:.2f}".replace(".", ",") + f" — {o['status']}")
     await update.message.reply_text("\n".join(lines))
 
@@ -506,6 +545,77 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text(
             "Para suporte, fale com o administrador do bot. "
             "Se tiver um pedido, informe o código dele (ex.: OX-XXXXXXXXXX).")
+        return
+
+    if query.data == "revpkg":
+        if query.message.chat.type != "private":
+            await query.message.reply_text(
+                "Compre o pacote no privado do bot: @oultimooxide_bot")
+            return
+        if resellers.is_reseller(user.id):
+            await query.message.reply_text(
+                "🤝 Você já é revendedor autorizado. Mande /revenda "
+                "para comprar.\n" + resellers.WARNING)
+            return
+        if not reseller_applications.approved_for(user.id):
+            await query.message.reply_text(
+                "O pacote de entrada é só para quem teve a solicitação "
+                "de revendedor aprovada. Faça a sua pelo /start, em "
+                "Quero ser revendedor.")
+            return
+        missing = [p for p in RESELLER_PACKAGE_PLANS
+                   if keys_store.count_available(p) < 1]
+        if missing:
+            await query.message.reply_text(
+                "No momento falta key em estoque para montar o pacote "
+                "de entrada. Fale com o suporte e tente novamente "
+                "em breve — nenhum Pix foi gerado.")
+            if ADMIN_TELEGRAM_ID and not is_admin(user.id):
+                try:
+                    await context.bot.send_message(
+                        chat_id=int(ADMIN_TELEGRAM_ID),
+                        text=("⚠️ Candidato aprovado tentou comprar o "
+                              "pacote de entrada do revendedor, mas "
+                              f"falta estoque em: {', '.join(missing)}. "
+                              f"Candidato: {user.first_name} "
+                              f"(id {user.id}). Reponha com /addkey."))
+                except Exception:
+                    log.exception("Falha avisar admin estoque pacote")
+            return
+        price = RESELLER_PACKAGE_PRICE
+        order = orders_store.create_order(
+            user.id, RESELLER_PACKAGE_PLAN_ID, price,
+            reseller=True, reseller_package=True)
+        await query.message.reply_text(
+            f"Gerando seu Pix de R$ {price:.2f}...".replace(".", ","))
+        try:
+            payment = create_pix_payment(
+                order_id=order["order_id"], amount=price,
+                description=(f"O ÚLTIMO OXIDE — {RESELLER_PACKAGE_LABEL} "
+                             f"({order['order_id']})"))
+        except requests.HTTPError:
+            log.exception("Mercado Pago recusou o Pix do pacote")
+            await query.message.reply_text(
+                "Não consegui gerar o Pix agora. Tente novamente em "
+                "instantes ou fale com o suporte.")
+            return
+        orders_store.update_order(order["order_id"],
+                                  mp_payment_id=payment.get("id"))
+        qr_code, qr_b64 = extract_pix_data(payment)
+        if qr_b64:
+            photo = io.BytesIO(base64.b64decode(qr_b64))
+            await query.message.reply_photo(
+                photo=photo,
+                caption=f"{RESELLER_PACKAGE_LABEL} — R$ {price:.2f}\n"
+                        f"Pedido: {order['order_id']}")
+        await query.message.reply_text(
+            f"✅ Pix gerado! Pedido {order['order_id']}\n"
+            f"{RESELLER_PACKAGE_LABEL} — R$ {price:.2f}\n\n"
+            "Pague com o Pix copia e cola abaixo. Assim que o "
+            "pagamento for confirmado, as 4 keys chegam aqui e sua "
+            "área de revendedor (/revenda) é liberada.\n\n"
+            f"`{qr_code or 'código indisponível'}`",
+            parse_mode="Markdown")
         return
 
     if query.data == "revenda_menu":
