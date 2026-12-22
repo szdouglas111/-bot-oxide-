@@ -780,7 +780,8 @@ def _extract_key_from_supplier_text(text):
     """Extrai key + Gmail bônus do texto colado do fornecedor.
 
     Retorna (key, gmail_bonus, validade_bonus, erro). Aceita
-    "Key: ABC123" / "Key Root:\nABC123" / "Código de Login:\n123456"
+    "Key: ABC123" / "Key Root:\nABC123" / "Código de Login:\n123456" /
+    "Código do AQUA Menu:\n123456" (e variantes com/sem acento)
     e bônus nos formatos
     "EMAIL|SENHA" ou "EMAIL:SENHA" (ex.: "Gmail grátis (Email|Pass):").
     Link ou texto comprido sem key é recusado pra não entrar lixo
@@ -803,7 +804,9 @@ def _extract_key_from_supplier_text(text):
         validity = re.sub(r"\s+", " ", m_validity.group(1)).strip()
         validity = validity.replace("–", "-").replace("—", "-")
     m = re.search(
-        r"(?i)(?:\bkey(?:\s+root)?\b|\bc[óo]digo\s+de\s+login\b)"
+        r"(?i)(?:\bkey(?:\s+root)?\b"
+        r"|\bc[óo]digo\s+(?:(?:do|da|de)\s+)?"
+        r"(?:aqua\s+menu|aqua|key|login|menu)\b)"
         r"\s*:\s*`?\s*"
         r"([A-Za-z0-9][A-Za-z0-9._-]{2,})", raw)
     if m:
@@ -865,7 +868,8 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             await update.message.reply_text(
                 "⚠️ Não achei a key nesse texto, então não adicionei nada. "
                 "Mande só a key (/addkey PLANO SUA-KEY-AQUI) ou cole o texto "
-                "do fornecedor com \"Key:\" ou \"Código de Login:\" na frente "
+                "do fornecedor com \"Key:\", \"Código de Login:\" ou "
+                "\"Código do AQUA Menu:\" na frente "
                 "do código.")
             return
         extracted = found != key
