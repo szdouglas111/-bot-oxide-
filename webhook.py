@@ -24,9 +24,11 @@ import keys_store
 import orders_store
 import receipts
 import referrals
+import reseller_applications
 import resellers
-from config import (ADMIN_TELEGRAM_ID, PLANS, TELEGRAM_BOT_TOKEN,
-                    WEBHOOK_HOST, WEBHOOK_PORT)
+from config import (ADMIN_TELEGRAM_ID, PLANS, RESELLER_PACKAGE_LABEL,
+                    RESELLER_PACKAGE_PLAN_ID, RESELLER_PACKAGE_PLANS,
+                    TELEGRAM_BOT_TOKEN, WEBHOOK_HOST, WEBHOOK_PORT)
 from payments import get_payment
 
 logging.basicConfig(level=logging.INFO,
@@ -68,8 +70,94 @@ def send_delivery_files(chat_id: int) -> None:
             log.exception("Falha ao enviar arquivo de entrega %s", slot)
 
 
+def deliver_reseller_package(order: dict) -> None:
+    """Entrega o pacote de entrada (1 key de cada plano) e libera o
+    revendedor. Tudo ou nada: sem as 4 keys, nada sai e ninguém é
+    liberado; o admin é avisado para entregar/liberar manualmente."""
+    chosen = keys_store.pop_package_entries(
+        order["order_id"], order["telegram_id"], RESELLER_PACKAGE_PLANS)
+    if not chosen:
+        orders_store.update_order(order["order_id"], status="out_of_stock")
+        send_telegram_message(
+            order["telegram_id"],
+            "⚠️ Pagamento confirmado, mas faltou key em estoque para "
+            "montar seu pacote de entrada. O suporte vai te enviar "
+            f"as keys e liberar sua área de revendedor. Pedido: {order['order_id']}")
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(
+                    int(ADMIN_TELEGRAM_ID),
+                    f"🚨 Pacote de entrada pago SEM estoque completo! "
+                    f"Pedido {order['order_id']}, candidato id "
+                    f"{order['telegram_id']}. Entregue 1 key de cada "
+                    "plano (24h, 7d, 15d, 30d) manualmente e libere "
+                    f"com /revendedor_add {order['telegram_id']}.")
+            except requests.HTTPError:
+                log.exception("Falha avisar admin pacote sem estoque")
+        log.warning("Pacote pago sem estoque: %s", order["order_id"])
+        return
+    bonuses = [(b, v) for _p, _k, b, v in chosen if b]
+    update_fields = {
+        "status": "delivered",
+        "key": "\n".join(k for _p, k, _b, _v in chosen),
+        "delivered_at": datetime.now(timezone.utc).isoformat(),
+    }
+    if bonuses:
+        update_fields["bonus_gmail"] = "\n".join(b for b, _v in bonuses)
+    orders_store.update_order(order["order_id"], **update_fields)
+    # Libera o revendedor e conta a compra para a regra dos 7 dias.
+    resellers.add_reseller(order["telegram_id"])
+    resellers.record_purchase(order["telegram_id"])
+    reseller_applications.mark_package_paid(order["telegram_id"])
+    lines = [f"✅ Pagamento confirmado! Pedido {order['order_id']}",
+             f"{RESELLER_PACKAGE_LABEL}:", ""]
+    for plan_id, key, _bonus, _validity in chosen:
+        dur = "1 dia" if plan_id == "24h" else PLANS[plan_id]["duration"]
+        lines.append(f"Key de {dur}:")
+        lines.append(chr(96) + key + chr(96))
+    if bonuses:
+        lines += ["", "🎁 Gmail bônus (Email|Senha):"]
+        for bonus, validity in bonuses:
+            lines.append(chr(96) + bonus.replace(chr(96), "") + chr(96))
+            lines.append(
+                f"⏰ Atenção: esse Gmail é temporário, dura {validity}. Use logo."
+                if validity else
+                "⏰ Atenção: esse Gmail é temporário (geralmente 24-48 horas). Use logo.")
+    lines += ["",
+              "🎉 Você agora é revendedor do O ÚLTIMO OXIDE!",
+              "Mande /revenda aqui no bot para comprar mais keys.",
+              resellers.WARNING]
+    send_telegram_message(order["telegram_id"], "\n".join(lines))
+    if ADMIN_TELEGRAM_ID:
+        try:
+            send_telegram_message(
+                int(ADMIN_TELEGRAM_ID),
+                f"🤝 Novo revendedor liberado pelo pacote de entrada: "
+                f"pedido {order['order_id']}, "
+                f"R$ {order['price']:.2f}".replace(".", ",")
+                + f", revendedor id {order['telegram_id']}.")
+        except requests.HTTPError:
+            log.exception("Falha avisar admin novo revendedor")
+    # Sem comprovante público, sem arquivos de entrega, sem indicação:
+    # é venda de revenda, igual às outras.
+    for plan_id in RESELLER_PACKAGE_PLANS:
+        try:
+            remaining = keys_store.count_available(plan_id)
+            if remaining <= 1 and ADMIN_TELEGRAM_ID:
+                send_telegram_message(
+                    int(ADMIN_TELEGRAM_ID),
+                    f"⚠️ Estoque baixo no plano {plan_id}: sobrou "
+                    f"{remaining} key(s). Reponha com /addkey.")
+        except Exception:
+            log.exception("Falha aviso estoque baixo pacote")
+    log.info("Pacote de revendedor entregue: pedido %s", order["order_id"])
+
+
 def deliver_key(order: dict) -> None:
     """Entrega uma key do estoque e marca o pedido como entregue."""
+    if order.get("reseller_package") or order.get("plan_id") == RESELLER_PACKAGE_PLAN_ID:
+        deliver_reseller_package(order)
+        return
     plan = PLANS.get(order["plan_id"], {})
     qty = plan.get("qty", 1)
     stock_plan = plan.get("stock_plan", order["plan_id"])
