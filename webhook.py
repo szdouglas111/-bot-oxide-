@@ -22,6 +22,7 @@ from flask import Flask, jsonify, request
 import delivery_files
 import keys_store
 import orders_store
+import receipt_image
 import receipts
 import referrals
 import reseller_applications
@@ -275,7 +276,13 @@ def deliver_key(order: dict) -> None:
 
 
 def post_receipt(order: dict) -> None:
-    """Posta comprovante da venda no tópico marcado pelo admin."""
+    """Posta comprovante da venda no tópico marcado pelo admin.
+
+    Comprovante profissional em imagem (pedido do Douglas 2026-12-22).
+    Se gerar/enviar a imagem falhar, cai para o comprovante de texto e
+    avisa o admin — o comprovante nunca some por causa da imagem.
+    Venda de revendedor/pacote nem chega aqui (sem comprovante público).
+    """
     dest = receipts.load()
     if not dest.get("chat_id"):
         log.warning("Comprovante sem destino: rode /comprovanteaqui no topico")
@@ -288,16 +295,46 @@ def post_receipt(order: dict) -> None:
                 log.exception("Falha ao avisar admin do comprovante sem destino")
         return
     plan = PLANS.get(order["plan_id"], {})
+    plan_label = plan.get("label", order["plan_id"])
     price = f"{order['price']:.2f}".replace(".", ",")
-    payload = {
-        "chat_id": dest["chat_id"],
-        "text": ("💳 *Comprovante de venda*\n"
-                 f"Plano: {plan.get('label', order['plan_id'])}\n"
-                 f"Valor: R$ {price} via Pix\n"
-                 f"Pedido: {order['order_id']}\n"
-                 "✅ Pagamento confirmado e key entregue automaticamente."),
-        "parse_mode": "Markdown",
-    }
+    text = ("💳 *Comprovante de venda*\n"
+            f"Plano: {plan_label}\n"
+            f"Valor: R$ {price} via Pix\n"
+            f"Pedido: {order['order_id']}\n"
+            "✅ Pagamento confirmado e key entregue automaticamente.")
+    # 1) Tenta a imagem profissional.
+    try:
+        png = receipt_image.build_receipt_png(
+            plan_label, float(order["price"]), order["order_id"])
+        data = {"chat_id": dest["chat_id"],
+                "caption": ("✅ *Venda confirmada* — pagamento aprovado "
+                            "e entrega automática.\n"
+                            "Compre pelo bot oficial: "
+                            "https://t.me/oultimooxide_bot"),
+                "parse_mode": "Markdown"}
+        if dest.get("message_thread_id"):
+            data["message_thread_id"] = dest["message_thread_id"]
+        resp = requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto",
+            data=data,
+            files={"photo": ("comprovante.png", png, "image/png")},
+            timeout=60)
+        resp.raise_for_status()
+        return
+    except Exception:
+        log.exception("Falha no comprovante em imagem %s; usando texto",
+                      order["order_id"])
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID),
+                    "⚠️ Comprovante em imagem falhou na venda "
+                    f"{order['order_id']}; postei o comprovante de "
+                    "texto no lugar.")
+            except Exception:
+                log.exception("Falha ao avisar admin da imagem do comprovante")
+    # 2) Fallback: comprovante de texto (o de sempre).
+    payload = {"chat_id": dest["chat_id"], "text": text,
+               "parse_mode": "Markdown"}
     if dest.get("message_thread_id"):
         payload["message_thread_id"] = dest["message_thread_id"]
     try:
