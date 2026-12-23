@@ -1462,6 +1462,14 @@ async def ai_reply(update: Update,
             and is_admin(update.effective_user.id)
             and (msg.document or msg.video)):
         return
+    if (msg.chat.type != "private" and update.effective_user
+            and is_admin(update.effective_user.id)
+            and (msg.photo or msg.video)
+            and "?" not in text_in
+            and "oultimooxide_bot" not in text_in.lower()):
+        # Foto/tabela/anúncio do dono no grupo é material oficial:
+        # IA não comenta por conta própria (nada de chamar de golpe).
+        return
     if msg.photo and not (update.effective_user and update.effective_user.is_bot):
         try:
             f = await context.bot.get_file(msg.photo[-1].file_id)
