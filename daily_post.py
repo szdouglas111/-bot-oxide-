@@ -11,6 +11,12 @@ Douglas no privado (uma vez por dia) enquanto não estiver configurado.
 Estado em daily_post.json no DATA_DIR: group_chat_id, last_posted_date
 (evita duplicar em restart/redeploy) e last_notified_date.
 Admin pode forçar o post de hoje com /postdiario.
+
+Além do texto, posta 1x/dia a tabela de preço iOS (imagem em assets/),
+alternando ATHENA e ULTIMA por dia (paridade da data, persistida em
+last_table_date/last_table_key p/ não duplicar em restart). Admin força
+a tabela de hoje com /tabelahoje. Falha da imagem avisa o Douglas no
+privado e não quebra o texto diário (e vice-versa).
 """
 import json
 import logging
@@ -28,6 +34,13 @@ BOT_LINK = "https://t.me/oultimooxide_bot"
 WHATSAPP_LINK = "https://wa.me/5549999617665"  # Douglas, contas Oxide level
 POST_HOUR = 10  # America/Sao_Paulo
 BR_TZ = timezone(timedelta(hours=-3))
+ASSETS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "assets")
+# Só os mods iOS que o Douglas vende: ATHENA e ULTIMA.
+TABLES = [
+    ("athena", "ATHENA OXIDE", "tabela-athena-ios.png"),
+    ("ultima", "ULTIMA OXIDE", "tabela-ultima-ios.png"),
+]
 
 
 def _load() -> dict:
@@ -87,10 +100,11 @@ def message_for(day=None) -> str:
     return text
 
 
-async def _notify_admin(bot, state: dict, text: str, today: str) -> None:
-    if state.get("last_notified_date") == today or not ADMIN_TELEGRAM_ID:
+async def _notify_admin(bot, state: dict, text: str, today: str,
+                        field: str = "last_notified_date") -> None:
+    if state.get(field) == today or not ADMIN_TELEGRAM_ID:
         return
-    state["last_notified_date"] = today
+    state[field] = today
     _save(state)
     try:
         await bot.send_message(chat_id=int(ADMIN_TELEGRAM_ID), text=text)
@@ -131,23 +145,90 @@ async def post_now(bot, force: bool = False) -> tuple[bool, str]:
     return True, "postado"
 
 
+def table_for(day) -> tuple[str, str, str]:
+    """Tabela do dia: alterna ATHENA/ULTIMA pela paridade da data."""
+    return TABLES[day.toordinal() % len(TABLES)]
+
+
+def table_caption(label: str) -> str:
+    return (f"🍎 {label} iOS — O ÚLTIMO OXIDE CHEATS\n"
+            "1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169\n"
+            "🔐 Certificado GBOX/ESIGN: R$ 39,90\n"
+            f"Comprar: {BOT_LINK}")
+
+
+async def post_table_now(bot, force: bool = False) -> tuple[bool, str]:
+    """Posta a tabela iOS de hoje (imagem) no grupo geral."""
+    now_br = datetime.now(BR_TZ)
+    today = now_br.date().isoformat()
+    state = _load()
+    if not force and state.get("last_table_date") == today:
+        return False, "tabela já postada hoje"
+    key, label, filename = table_for(now_br.date())
+    path = os.path.join(ASSETS_DIR, filename)
+    chat_id = group_chat_id()
+    if not chat_id:
+        await _notify_admin(
+            bot, state,
+            "⚠️ Tabela diária iOS: ainda não sei qual é o grupo. "
+            "Manda /grupoaqui dentro do grupo (tópico geral).",
+            today, field="last_table_notified_date")
+        return False, "grupo não configurado"
+    if not os.path.isfile(path):
+        log.error("Tabela diária: arquivo não encontrado: %s", path)
+        await _notify_admin(
+            bot, state,
+            f"⚠️ Tabela diária iOS: arquivo {filename} não encontrado "
+            "no servidor. Me avisa que eu arrumo.",
+            today, field="last_table_notified_date")
+        return False, "arquivo da tabela não encontrado"
+    try:
+        with open(path, "rb") as fh:
+            await bot.send_photo(chat_id=chat_id, photo=fh,
+                                 caption=table_caption(label))
+    except Exception:
+        log.exception("Falha ao postar tabela diária iOS")
+        await _notify_admin(
+            bot, state,
+            "⚠️ Não consegui postar a tabela diária iOS no grupo. "
+            "Confere se o bot continua admin do grupo e manda "
+            "/grupoaqui no tópico geral.",
+            today, field="last_table_notified_date")
+        return False, "falha ao enviar"
+    state = _load()
+    state["group_chat_id"] = chat_id
+    state["last_table_date"] = today
+    state["last_table_key"] = key
+    _save(state)
+    return True, label
+
+
 async def maybe_post(bot) -> None:
-    """Chamado a cada minuto pelo loop existente; posta 1x/dia >= 10h."""
+    """Chamado a cada minuto pelo loop existente; posta 1x/dia >= 10h.
+
+    Texto aleatório e tabela iOS são independentes: um já postado (ou
+    falhando) não impede o outro. Falha tenta de novo no máximo 1x/hora.
+    """
     now_br = datetime.now(BR_TZ)
     if now_br.hour < POST_HOUR:
         return
-    state = _load()
     today = now_br.date().isoformat()
-    if state.get("last_posted_date") == today:
-        return
-    # Se falhou, tenta de novo no máximo 1x por hora (sem spam de API).
-    last_attempt = state.get("last_attempt_at") or ""
-    if last_attempt.startswith(today) and \
-            last_attempt[11:13] == f"{now_br.hour:02d}":
-        return
-    state["last_attempt_at"] = now_br.isoformat(timespec="minutes")
-    _save(state)
-    await post_now(bot)
+    for done_field, attempt_field, poster in (
+            ("last_posted_date", "last_attempt_at", post_now),
+            ("last_table_date", "last_table_attempt_at", post_table_now)):
+        state = _load()
+        if state.get(done_field) == today:
+            continue
+        last_attempt = state.get(attempt_field) or ""
+        if last_attempt.startswith(today) and \
+                last_attempt[11:13] == f"{now_br.hour:02d}":
+            continue
+        state[attempt_field] = now_br.isoformat(timespec="minutes")
+        _save(state)
+        try:
+            await poster(bot)
+        except Exception:
+            log.exception("Falha no post diário (%s)", done_field)
 
 ANNOUNCEMENTS = {
     "iphone": (
