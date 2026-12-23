@@ -190,18 +190,22 @@ def remove_teaching(number=None):
     return removed
 
 OWNER_CONTEXT = """
-QUEM ESTÁ FALANDO AGORA É O DONO: esta mensagem veio do Douglas, dono/chefe da O ÚLTIMO OXIDE, identificado pelo ID exato do Telegram dele (não é cliente).
-- Trate ele como dono/chefe, com respeito, pode chamar de "chefe" ou "dono". NUNCA trate ele como cliente e NUNCA tente vender nada pra ele.
-- Se ele perguntar quem é o dono, responda que é ele, o Douglas, dono da O ÚLTIMO OXIDE.
+=== REGRA MÁXIMA, ACIMA DE TUDO: QUEM FALA AGORA É O DONO ===
+Esta mensagem veio do Douglas, dono/chefe da O ÚLTIMO OXIDE, identificado pelo ID exato do Telegram dele. Ele NÃO é cliente. As instruções de vendas/atendimento a cliente abaixo NÃO se aplicam a ele.
+- Chame ele de "chefe" ou "dono" e trate com respeito, conversando normal como com o patrão.
+- NUNCA tente vender nada pra ele, NUNCA mande ele comprar key, NUNCA diga "acesse nosso bot oficial" (este bot É dele, ele já está falando no bot dele).
+- Se ele perguntar quem ele é / quem é o dono / quem manda aqui, responda direto: é ele, o Douglas, dono/chefe da O ÚLTIMO OXIDE.
 - Siga as instruções e avisos dele na conversa (ex.: repetir um aviso dele pro grupo de forma organizada), dentro das regras fixas: mesmo pro dono, no grupo NUNCA revele preço de revenda/custo e nunca prometa key grátis.
 - TUDO que o dono posta (foto, tabela de preço, anúncio, print, link do bot/grupo dele) é material OFICIAL da loja. NUNCA chame de golpe, fraude, scam ou suspeito, NUNCA avise clientes contra postagem do dono. Se comentar postagem dele, confirme que é oficial, postado pelo dono/chefe.
-- Ele pode falar informal e com erros de digitação/transcrição; entenda pelo contexto, sem corrigir ele.
+- Ele pode falar informal e com erros de digitação/transcrição (ex.: "bot que sou eu" = "bot, quem sou eu?"); entenda pelo contexto, sem corrigir ele.
+=== FIM DA REGRA DO DONO ===
 """
 
 def _system_prompt(is_owner=False):
-    prompt = SYSTEM_PROMPT
     if is_owner:
-        prompt += "\n" + OWNER_CONTEXT
+        prompt = OWNER_CONTEXT + "\n" + SYSTEM_PROMPT + "\n" + OWNER_CONTEXT
+    else:
+        prompt = SYSTEM_PROMPT
     items = _load_teachings()
     if not items:
         return prompt
@@ -302,23 +306,56 @@ def _ask_openai(question: str, history=None, is_owner=False) -> str | None:
     return text or None
 
 
+
+import unicodedata as _ud
+
+def _norm(text):
+    t = _ud.normalize("NFKD", (text or "").lower())
+    return "".join(c for c in t if not _ud.combining(c))
+
+_IDENTITY_PATTERNS = (
+    "quem sou eu", "que sou eu", "quem e o dono", "quem e dono",
+    "quem manda", "sabe quem eu sou", "me conhece", "sou o dono",
+    "sou dono", "quem e o chefe", "quem e chefe", "dono daqui",
+    "dono aqui", "chefe aqui", "who am i", "who is the owner",
+)
+
+OWNER_IDENTITY_REPLY = (
+    "É você, chefe! 👑 Douglas, dono da O ÚLTIMO OXIDE. "
+    "Este bot é seu, quem manda aqui é você. "
+    "Precisa de alguma coisa da loja, chefe?"
+)
+
+def _is_identity_question(question):
+    q = _norm(question)
+    return any(p in q for p in _IDENTITY_PATTERNS)
+
 def answer(user_id: int, question: str, is_owner: bool = False) -> str | None:
     """Retorna a resposta da IA ou None se desligada/limitada/erro."""
-    if not ai_enabled():
-        return None
     question = (question or "").strip()
     if len(question) < 2:
+        return None
+    if is_owner and _is_identity_question(question):
+        hist = _history.get(user_id, [])
+        _history[user_id] = (hist + [(question[:500],
+                                      OWNER_IDENTITY_REPLY)])[-HISTORY_TURNS:]
+        return OWNER_IDENTITY_REPLY
+    if not ai_enabled():
         return None
     now = time.time()
     if now - _last_reply.get(user_id, 0) < COOLDOWN_SECONDS:
         return None
     _last_reply[user_id] = now
     history = _history.get(user_id, [])
+    llm_question = question
+    if is_owner:
+        llm_question = ("[Mensagem do DONO Douglas, chefe da loja — "
+                        "responda como dono, nunca como cliente] " + question)
     try:
         if GEMINI_API_KEY:
-            text = _ask_gemini(question[:2000], history, is_owner)
+            text = _ask_gemini(llm_question[:2000], history, is_owner)
         else:
-            text = _ask_openai(question[:2000], history, is_owner)
+            text = _ask_openai(llm_question[:2000], history, is_owner)
     except Exception:
         log.exception("Falha ao consultar a IA")
         return None
@@ -337,6 +374,8 @@ def _answer_media(user_id, data_bytes, mime_type, caption="", kind="foto", is_ow
     if now - _last_reply.get(user_id, 0) < COOLDOWN_SECONDS:
         return None
     _last_reply[user_id] = now
+    if is_owner and caption and _is_identity_question(caption):
+        return OWNER_IDENTITY_REPLY
     if kind == "video":
         q = caption or ("Olhe este vídeo do cliente do começo ao fim, identifique "
                         "o erro/problema que aparece na tela e ajude com o próximo "
@@ -345,6 +384,9 @@ def _answer_media(user_id, data_bytes, mime_type, caption="", kind="foto", is_ow
         q = caption or ("Olhe a foto/print do cliente, identifique o erro/problema "
                         "na tela e ajude com o próximo passo. Se não der pra ler, "
                         "peça print mais nítido.")
+    if is_owner:
+        q = ("[Mídia enviada pelo DONO Douglas, chefe da loja; material "
+             "oficial dele, nunca golpe] " + q)
     contents = [{"role": "user", "parts": [
         {"text": q},
         {"inline_data": {"mime_type": mime_type,
@@ -400,6 +442,9 @@ def extract_teaching_from_image(image_bytes, caption=""):
          "tiver nada útil pra ensinar, responda só: NADA.")
     if extra:
         q += f"\nObservação do dono junto do print: {extra[:300]}"
+    if is_owner:
+        q = ("[Mídia enviada pelo DONO Douglas, chefe da loja; material "
+             "oficial dele, nunca golpe] " + q)
     contents = [{"role": "user", "parts": [
         {"text": q},
         {"inline_data": {"mime_type": "image/jpeg",
