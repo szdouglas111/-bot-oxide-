@@ -1084,6 +1084,20 @@ def _announcement_cmd(key: str, label: str):
     return handler
 
 
+async def tabelahoje_cmd(update: Update,
+                         context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Admin força a tabela iOS de hoje (imagem) no grupo geral."""
+    if not is_admin(update.effective_user.id):
+        return
+    msg = update.message
+    if msg.chat.type != "private":
+        daily_post.remember_group(msg.chat_id)
+    ok, reason = await daily_post.post_table_now(context.bot, force=True)
+    await msg.reply_text(
+        f"✅ Tabela {reason} enviada no grupo (tópico geral)."
+        if ok else f"⚠️ Não postei a tabela: {reason}.")
+
+
 anuncioiphone_cmd = _announcement_cmd("iphone", "ATHENA iOS")
 anunciocry4me_cmd = _announcement_cmd("cry4me", "CRY4ME Android")
 anunciomagic_cmd = _announcement_cmd("magic", "MAGIC Android")
@@ -1648,6 +1662,7 @@ def main() -> None:
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("grupoaqui", grupoaqui_cmd))
     app.add_handler(CommandHandler("postdiario", postdiario_cmd))
+    app.add_handler(CommandHandler("tabelahoje", tabelahoje_cmd))
     app.add_handler(CommandHandler("anuncioiphone", anuncioiphone_cmd))
     app.add_handler(CommandHandler("anunciocry4me", anunciocry4me_cmd))
     app.add_handler(CommandHandler("anunciomagic", anunciomagic_cmd))
