@@ -36,7 +36,7 @@ import reseller_applications
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
                     RESELLER_PACKAGE_LABEL, RESELLER_PACKAGE_PLAN_ID,
                     RESELLER_PACKAGE_PLANS, RESELLER_PACKAGE_PRICE,
-                    RESELLER_PRICES, is_admin,
+                    IOS_MODS, RESELLER_PRICES, is_admin,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
 
@@ -50,6 +50,8 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
     for plan_id, p in PLANS.items():
         if plan_ids is not None and plan_id not in plan_ids:
             continue
+        if plan_ids is None and p.get("ios"):
+            continue  # iPhone tem seção própria (botão 🍎 iPhone / iOS)
         price = f"{p['price']:.2f}".replace(".", ",")
         if plan_id == "teste":
             label = f"🔑 COMPRAR KEY TESTE 1 DIA · R$ {price}"
@@ -57,6 +59,8 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
             label = f"📧 COMPRAR 1 GMAIL · R$ {price}"
         elif plan_id == "gmail10":
             label = f"📧 COMPRAR LOTE 10 GMAILS · R$ {price}"
+        elif p.get("ios"):
+            label = f"🍎 {p['label'].upper()} · R$ {price}"
         elif plan_id == "24h":
             label = f"🔑 COMPRAR KEY DE 24 HORAS · R$ {price}"
         else:
@@ -66,6 +70,9 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
             api_kwargs={"style": "success"})])
     if plan_ids is not None:
         return InlineKeyboardMarkup(buttons)
+    buttons.append([InlineKeyboardButton(
+        "🍎 iPhone / iOS — escolher mod", callback_data="ios_menu",
+        api_kwargs={"style": "success"})])
     if user_id is not None and resellers.is_reseller(user_id):
         buttons.append([InlineKeyboardButton(
             "🤝 Área do revendedor", callback_data="revenda_menu")])
@@ -78,12 +85,52 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+def ios_keyboard() -> InlineKeyboardMarkup:
+    buttons = []
+    for mod_id, mod_name in IOS_MODS.items():
+        buttons.append([InlineKeyboardButton(
+            f"🍎 {mod_name} OXIDE iOS", callback_data=f"ios_mod:{mod_id}",
+            api_kwargs={"style": "success"})])
+    price = f"{PLANS['certificado']['price']:.2f}".replace(".", ",")
+    buttons.append([InlineKeyboardButton(
+        f"🔐 Certificado GBOX/ESIGN · R$ {price}",
+        callback_data="plan:certificado",
+        api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data="back_start")])
+    return InlineKeyboardMarkup(buttons)
+
+
+def ios_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
+    buttons = []
+    for days in (1, 7, 30):
+        plan_id = f"{mod_id}{days}"
+        p = PLANS[plan_id]
+        price = f"{p['price']:.2f}".replace(".", ",")
+        buttons.append([InlineKeyboardButton(
+            f"🍎 {IOS_MODS[mod_id]} — Acesso {p['duration']} · R$ {price}",
+            callback_data=f"plan:{plan_id}",
+            api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ios_menu")])
+    return InlineKeyboardMarkup(buttons)
+
+
+IOS_MENU_TEXT = (
+    "🍎 O ÚLTIMO OXIDE — iPhone / iOS\n\n"
+    "Escolha o produto:\n"
+    "Todos os mods: 1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169\n"
+    "Certificado GBOX/ESIGN: R$ 39,90\n\n"
+    "Pagamento via Pix e entrega automática aqui no bot. "
+    "A instalação no iPhone usa certificado GBOX/ESIGN; "
+    "suporte no grupo oficial.")
+
+
 def welcome_text() -> str:
     lines = [
         "🎮 *O ÚLTIMO OXIDE* | Vendas, novidades e suporte.",
         "Atendimento rápido para nossos clientes!",
         "",
         "🔑 *KEY ROOT — SÓ PARA DISPOSITIVOS COM ROOT*",
+        "🍎 Tem iPhone? Toque em iPhone / iOS e escolha seu mod.",
         "Escolha um plano para comprar sua key do Oxide:",
         "",
         f"🎁 {REFERRAL_NOTE}",
@@ -104,6 +151,7 @@ def welcome_text() -> str:
 PUBLIC_COMMANDS = [
     BotCommand("start", "🚀 Painel e menu principal"),
     BotCommand("comprar", "🔑 Comprar uma Key Root"),
+    BotCommand("iphone", "🍎 Mods para iPhone / iOS"),
     BotCommand("gmail", "📧 Comprar Gmail"),
     BotCommand("contas", "🔥 Contas Oxide de nível alto"),
     BotCommand("meuspedidos", "🧾 Meus pedidos"),
@@ -141,6 +189,12 @@ async def comprar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         reply_markup=plans_keyboard(
             update.effective_user.id,
             plan_ids=("teste", "24h", "7d", "15d", "30d")))
+
+
+async def iphone_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
+    await update.message.reply_text(IOS_MENU_TEXT, reply_markup=ios_keyboard())
 
 
 async def gmail_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -505,6 +559,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "🚀 /start — Painel e menu principal\n"
         "🔑 /comprar — Comprar uma Key Root\n"
+        "🍎 /iphone — Mods para iPhone / iOS\n"
         "📧 /gmail — Comprar Gmail\n"
         "🔥 /contas — Contas Oxide de nível alto\n"
         "🧾 /meuspedidos — Meus pedidos\n"
@@ -547,6 +602,24 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "Se tiver um pedido, informe o código dele (ex.: OX-XXXXXXXXXX).")
         return
 
+    if query.data == "ios_menu":
+        await query.message.reply_text(IOS_MENU_TEXT, reply_markup=ios_keyboard())
+        return
+    if query.data.startswith("ios_mod:"):
+        mod_id = query.data.split(":", 1)[1]
+        if mod_id not in IOS_MODS:
+            await query.message.reply_text("Mod não encontrado. Use /iphone.")
+            return
+        await query.message.reply_text(
+            f"🍎 {IOS_MODS[mod_id]} OXIDE iOS — escolha o acesso:\n"
+            "1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169",
+            reply_markup=ios_mod_keyboard(mod_id))
+        return
+    if query.data == "back_start":
+        await query.message.reply_text(
+            welcome_text().replace("*", ""),
+            reply_markup=plans_keyboard(user.id))
+        return
     if query.data == "revpkg":
         if query.message.chat.type != "private":
             await query.message.reply_text(
@@ -746,7 +819,7 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lines.append("")
     lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
     lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
-    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail")
+    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, athena1/7/30, ultima1/7/30, certificado")
     lines.append("Para adicionar vários Gmails de uma vez: /addlote e cole a lista")
     lines.append("O lote de 10 sai do mesmo estoque gmail, não precisa adicionar separado.")
     await update.message.reply_text("\n".join(lines))
@@ -827,7 +900,7 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(
             "Uso: /addkey PLANO SUA-KEY-AQUI\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI\n"
-            "Planos: teste, 24h, 7d, 15d, 30d")
+            "Planos: teste, 24h, 7d, 15d, 30d, gmail, athena1, athena7, athena30, ultima1, ultima7, ultima30, certificado")
         return
     plan_id = context.args[0].strip().lower()
     key = " ".join(context.args[1:]).strip()
@@ -845,11 +918,24 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if plan_id not in PLANS:
         await update.message.reply_text(
-            "Plano não reconhecido. Use um destes: teste, 24h, 7d, 15d, 30d\n"
+            "Plano não reconhecido. Use: teste, 24h, 7d, 15d, 30d, gmail, athena1/7/30, ultima1/7/30, certificado\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI")
         return
     extracted = False
     gmail_bonus = None
+    if plan_id == "certificado":
+        # Certificado pode ser texto/link/código: guarda como veio.
+        raw_text = update.message.text or ""
+        parts = raw_text.split(None, 2)
+        key = (parts[2] if len(parts) > 2 else key).strip()
+        if keys_store.add_key(plan_id, key):
+            await update.message.reply_text(
+                f"✅ {PLANS[plan_id]['label']} adicionado. "
+                f"Estoque desse plano: {keys_store.count_available(plan_id)}")
+        else:
+            await update.message.reply_text(
+                "Não consegui adicionar (vazio ou já estava no estoque).")
+        return
     bonus_validity = None
     bonus_duplicate = False
     if plan_id != "gmail":
@@ -874,6 +960,9 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
         extracted = found != key
         key = found
+        if PLANS[plan_id].get("ios"):
+            gmail_bonus = None  # bônus Gmail é só das keys Android/AQUA
+            bonus_validity = None
     if gmail_bonus and keys_store.bonus_exists(gmail_bonus):
         # Mesmo bônus já pareado/avulso: adiciona só a key, sem duplicar.
         bonus_duplicate = True
@@ -1527,6 +1616,7 @@ def main() -> None:
            .post_init(_post_init).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("comprar", comprar_cmd))
+    app.add_handler(CommandHandler("iphone", iphone_cmd))
     app.add_handler(CommandHandler("gmail", gmail_cmd))
     app.add_handler(CommandHandler("contas", contas_cmd))
     app.add_handler(CommandHandler("grupo", grupo_cmd))
