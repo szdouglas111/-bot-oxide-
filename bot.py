@@ -1467,7 +1467,8 @@ async def ai_reply(update: Update,
             f = await context.bot.get_file(msg.photo[-1].file_id)
             data = bytes(await f.download_as_bytearray())
             text = await asyncio.to_thread(
-                ai_chat.answer_image, update.effective_user.id, data, text_in)
+                ai_chat.answer_image, update.effective_user.id, data, text_in,
+                is_admin(update.effective_user.id))
             if text:
                 await msg.reply_text(text.replace("*", ""))
                 return
@@ -1489,7 +1490,8 @@ async def ai_reply(update: Update,
                 data = bytes(await f.download_as_bytearray())
                 text = await asyncio.to_thread(
                     ai_chat.answer_video, update.effective_user.id, data,
-                    text_in, msg.video.mime_type or "video/mp4")
+                    text_in, msg.video.mime_type or "video/mp4",
+                    is_admin(update.effective_user.id))
                 if text:
                     await msg.reply_text(text.replace("*", ""))
                     return
@@ -1499,7 +1501,8 @@ async def ai_reply(update: Update,
                 text = await asyncio.to_thread(
                     ai_chat.answer_image, update.effective_user.id, data,
                     text_in or "Olhe a capa/print deste vídeo do cliente e "
-                               "ajude pelo que aparece na tela.")
+                               "ajude pelo que aparece na tela.",
+                    is_admin(update.effective_user.id))
                 if text:
                     await msg.reply_text(text.replace("*", ""))
                     return
@@ -1563,10 +1566,16 @@ async def ai_reply(update: Update,
             "o meu", "meu foi", "incompatível", "incompativel",
         )
         has_keyword = any(k in low for k in keywords)
-        if not (mentioned or replied or is_question or has_keyword):
+        # Dono chamando o bot direto ("bot, ...") também acorda a IA;
+        # conversa casual do dono sem chamar não gera resposta (sem spam).
+        owner_calls = is_admin(update.effective_user.id) and bool(
+            re.match(r"\s*(bot|ia|atendente)[,!: ]", low))
+        if not (mentioned or replied or is_question or has_keyword
+                or owner_calls):
             return
     text = await asyncio.to_thread(
-        ai_chat.answer, update.effective_user.id, text_in)
+        ai_chat.answer, update.effective_user.id, text_in,
+        is_admin(update.effective_user.id))
     if text:
         await msg.reply_text(text.replace("*", ""))
         # Resposta de auto-ban promete "os 2 arquivos logo abaixo":
