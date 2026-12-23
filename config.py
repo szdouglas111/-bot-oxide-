@@ -58,6 +58,32 @@ PLANS = {
     "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
 }
 
+# Mods iPhone/iOS (aprovado por Douglas 2026-12-23): seção separada
+# no /start, mesmos preços para todos os mods. Estoque por plano:
+# athena1/athena7/athena30, ultima1..., certificado.
+IOS_MODS = {
+    "athena": "ATHENA",
+    "ultima": "ULTIMA",
+}
+IOS_PRICES = {1: 29.00, 7: 85.00, 30: 169.00}
+for _mod_id, _mod_name in IOS_MODS.items():
+    for _days, _price in IOS_PRICES.items():
+        _dur = "1 dia" if _days == 1 else f"{_days} dias"
+        PLANS[f"{_mod_id}{_days}"] = {
+            "label": f"{_mod_name} OXIDE iOS — {_dur}",
+            "duration": _dur,
+            "price": _price,
+            "ios": True,
+            "mod": _mod_id,
+        }
+PLANS["certificado"] = {
+    "label": "Certificado GBOX/ESIGN (iPhone)",
+    "duration": "certificado",
+    "price": 39.90,
+    "ios": True,
+    "mod": "certificado",
+}
+
 # Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
 RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
 
