@@ -148,3 +148,61 @@ async def maybe_post(bot) -> None:
     state["last_attempt_at"] = now_br.isoformat(timespec="minutes")
     _save(state)
     await post_now(bot)
+
+ANNOUNCEMENTS = {
+    "iphone": (
+        "🍎🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🍎\n\n"
+        "Agora temos MOD PARA iPHONE! 📱💀\n\n"
+        "ATHENA OXIDE iOS\n"
+        "✅ 1 dia — R$ 29\n"
+        "✅ 7 dias — R$ 85\n"
+        "✅ 30 dias — R$ 169\n\n"
+        "🔐 Certificado GBOX/ESIGN — R$ 39,90\n\n"
+        "Pagamento via Pix, entrega rápida e suporte no grupo.\n"
+        "Chama no bot e garante a tua key:\n"
+        "👉 https://t.me/oultimooxide_bot\n\n"
+        "Grupo oficial: https://t.me/outimooxidechets"
+    ),
+    "cry4me": (
+        "🤖🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🤖\n\n"
+        "Agora temos CRY4ME OXIDE para ANDROID! 📱💀\n\n"
+        "CRY4ME OXIDE ANDROID\n"
+        "✅ 1 dia — R$ 25\n"
+        "✅ 7 dias — R$ 79\n"
+        "✅ 30 dias — R$ 149\n\n"
+        "Pagamento via Pix, entrega rápida e suporte no grupo.\n"
+        "Chama no bot e garante a tua key:\n"
+        "👉 https://t.me/oultimooxide_bot\n\n"
+        "Grupo oficial: https://t.me/outimooxidechets"
+    ),
+    "magic": (
+        "🪄🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🪄\n\n"
+        "Agora temos MAGIC OXIDE para ANDROID! 📱💀\n\n"
+        "MAGIC OXIDE ANDROID\n"
+        "✅ 1 dia — R$ 35\n"
+        "✅ 7 dias — R$ 99\n"
+        "✅ 15 dias — R$ 169\n\n"
+        "Pagamento via Pix, entrega rápida e suporte no grupo.\n"
+        "Chama no bot e garante a tua key:\n"
+        "👉 https://t.me/oultimooxide_bot\n\n"
+        "Grupo oficial: https://t.me/outimooxidechets"
+    ),
+}
+
+
+async def post_announcement(bot, key: str) -> tuple[bool, str]:
+    """Posta anúncio de mod novo no grupo geral (mesmo destino do diário)."""
+    text = ANNOUNCEMENTS.get(key)
+    if not text:
+        return False, "anúncio desconhecido"
+    chat_id = group_chat_id()
+    if not chat_id:
+        return False, ("grupo não configurado (manda /grupoaqui "
+                       "dentro do grupo, no tópico geral)")
+    try:
+        await bot.send_message(chat_id=chat_id, text=text)
+    except Exception:
+        log.exception("Falha ao postar anúncio %s no grupo", key)
+        return False, "falha ao enviar (confere se o bot é admin do grupo)"
+    return True, "postado"
+
