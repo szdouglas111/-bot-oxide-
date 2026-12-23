@@ -979,6 +979,27 @@ async def postdiario_cmd(update: Update,
         if ok else f"⚠️ Não postei: {reason}.")
 
 
+def _announcement_cmd(key: str, label: str):
+    """Cria comando admin que posta o anúncio do mod no grupo geral."""
+    async def handler(update: Update,
+                      context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not is_admin(update.effective_user.id):
+            return
+        msg = update.message
+        if msg.chat.type != "private":
+            daily_post.remember_group(msg.chat_id)
+        ok, reason = await daily_post.post_announcement(context.bot, key)
+        await msg.reply_text(
+            f"✅ Anúncio {label} enviado no grupo (tópico geral)."
+            if ok else f"⚠️ Não postei o anúncio {label}: {reason}.")
+    return handler
+
+
+anuncioiphone_cmd = _announcement_cmd("iphone", "ATHENA iOS")
+anunciocry4me_cmd = _announcement_cmd("cry4me", "CRY4ME Android")
+anunciomagic_cmd = _announcement_cmd("magic", "MAGIC Android")
+
+
 _flood: dict[int, list[float]] = {}
 
 
@@ -1520,6 +1541,9 @@ def main() -> None:
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("grupoaqui", grupoaqui_cmd))
     app.add_handler(CommandHandler("postdiario", postdiario_cmd))
+    app.add_handler(CommandHandler("anuncioiphone", anuncioiphone_cmd))
+    app.add_handler(CommandHandler("anunciocry4me", anunciocry4me_cmd))
+    app.add_handler(CommandHandler("anunciomagic", anunciomagic_cmd))
     app.add_handler(CommandHandler("ia", ia_cmd))
     app.add_handler(CommandHandler("ensinar", ensinar_cmd))
     app.add_handler(CommandHandler("ensinamentos", ensinamentos_cmd))
