@@ -204,6 +204,18 @@ def deliver_key(order: dict) -> None:
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
         f"{chr(10).join(chr(96)+k+chr(96) for k in keys)}\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
+    if plan.get("ios"):
+        if order["plan_id"] == "certificado":
+            delivery_text += ("\n\n🔐 Esse é o seu certificado GBOX/ESIGN. "
+                              "Guarde com cuidado e não compartilhe. "
+                              "Suporte de instalação no grupo oficial: "
+                              "https://t.me/outimooxidechets")
+        else:
+            delivery_text += ("\n\n🍎 Instalação no iPhone: esse mod usa "
+                              "certificado GBOX/ESIGN para instalar. Se "
+                              "ainda não tem o certificado, ele está no "
+                              "menu 🍎 iPhone / iOS do bot. Suporte no "
+                              "grupo oficial: https://t.me/outimooxidechets")
     if bonuses:
         # Bônus vai junto na mesma entrega (inclusive revendedor, que só
         # pula arquivos/comprovante). Dentro de crases p/ copiar fácil e
@@ -238,7 +250,8 @@ def deliver_key(order: dict) -> None:
             post_receipt(order)
         except Exception:
             log.exception("Falha ao postar comprovante %s", order["order_id"])
-        if not order["plan_id"].startswith("gmail"):
+        if not order["plan_id"].startswith("gmail") and not plan.get("ios"):
+            # Apps/vídeo de root Android NÃO vão para compra iPhone.
             try:
                 send_delivery_files(order["telegram_id"])
             except Exception:
