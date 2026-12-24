@@ -50,8 +50,8 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
     for plan_id, p in PLANS.items():
         if plan_ids is not None and plan_id not in plan_ids:
             continue
-        if plan_ids is None and p.get("ios"):
-            continue  # iPhone tem seção própria (botão 🍎 iPhone / iOS)
+        if plan_ids is None and (p.get("ios") or p.get("android_sem_root")):
+            continue  # iPhone e Athena Android têm seção própria
         price = f"{p['price']:.2f}".replace(".", ",")
         if plan_id == "teste":
             label = f"🔑 COMPRAR KEY TESTE 1 DIA · R$ {price}"
@@ -61,6 +61,8 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
             label = f"📧 COMPRAR LOTE 10 GMAILS · R$ {price}"
         elif p.get("ios"):
             label = f"🍎 {p['label'].upper()} · R$ {price}"
+        elif p.get("android_sem_root"):
+            label = f"🤖 ATHENA — Acesso {p['duration']} · R$ {price}"
         elif plan_id == "24h":
             label = f"🔑 COMPRAR KEY DE 24 HORAS · R$ {price}"
         else:
@@ -70,6 +72,9 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
             api_kwargs={"style": "success"})])
     if plan_ids is not None:
         return InlineKeyboardMarkup(buttons)
+    buttons.append([InlineKeyboardButton(
+        "🤖 Android SEM ROOT — ATHENA", callback_data="athena_android_menu",
+        api_kwargs={"style": "success"})])
     buttons.append([InlineKeyboardButton(
         "🍎 iPhone / iOS — escolher mod", callback_data="ios_menu",
         api_kwargs={"style": "success"})])
@@ -114,6 +119,30 @@ def ios_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+def athena_android_keyboard() -> InlineKeyboardMarkup:
+    buttons = []
+    for days in (1, 7, 30):
+        plan_id = f"athenaandroid{days}"
+        p = PLANS[plan_id]
+        price = f"{p['price']:.2f}".replace(".", ",")
+        buttons.append([InlineKeyboardButton(
+            f"🤖 ATHENA — Acesso {p['duration']} · R$ {price}",
+            callback_data=f"plan:{plan_id}",
+            api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data="back_start")])
+    return InlineKeyboardMarkup(buttons)
+
+
+ATHENA_ANDROID_MENU_TEXT = (
+    "🤖 ATHENA OXIDE ANDROID — SEM ROOT\n\n"
+    "Sem root e sem desbloquear o bootloader.\n"
+    "Preço de lançamento:\n"
+    "1 dia R$ 19,90 · 7 dias R$ 59,90 · 30 dias R$ 119,90\n\n"
+    "Pagamento via Pix e entrega automática aqui no bot. "
+    "Depois da compra você recebe a key e o passo a passo "
+    "de instalação. Suporte no grupo oficial.")
+
+
 IOS_MENU_TEXT = (
     "🍎 O ÚLTIMO OXIDE — iPhone / iOS\n\n"
     "Escolha o produto:\n"
@@ -130,6 +159,7 @@ def welcome_text() -> str:
         "Atendimento rápido para nossos clientes!",
         "",
         "🔑 *KEY ROOT — SÓ PARA DISPOSITIVOS COM ROOT*",
+        "🤖 Android sem root? Toque em Android SEM ROOT — ATHENA.",
         "🍎 Tem iPhone? Toque em iPhone / iOS e escolha seu mod.",
         "Escolha um plano para comprar sua key do Oxide:",
         "",
@@ -151,6 +181,7 @@ def welcome_text() -> str:
 PUBLIC_COMMANDS = [
     BotCommand("start", "🚀 Painel e menu principal"),
     BotCommand("comprar", "🔑 Comprar uma Key Root"),
+    BotCommand("athenaandroid", "🤖 Athena Android SEM ROOT"),
     BotCommand("iphone", "🍎 Mods para iPhone / iOS"),
     BotCommand("gmail", "📧 Comprar Gmail"),
     BotCommand("contas", "🔥 Contas Oxide de nível alto"),
@@ -195,6 +226,13 @@ async def iphone_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     if not await _private_only(update):
         return
     await update.message.reply_text(IOS_MENU_TEXT, reply_markup=ios_keyboard())
+
+
+async def athenaandroid_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    if not await _private_only(update):
+        return
+    await update.message.reply_text(
+        ATHENA_ANDROID_MENU_TEXT, reply_markup=athena_android_keyboard())
 
 
 async def gmail_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -559,6 +597,7 @@ async def help_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "🚀 /start — Painel e menu principal\n"
         "🔑 /comprar — Comprar uma Key Root\n"
+        "🤖 /athenaandroid — Athena Android SEM ROOT\n"
         "🍎 /iphone — Mods para iPhone / iOS\n"
         "📧 /gmail — Comprar Gmail\n"
         "🔥 /contas — Contas Oxide de nível alto\n"
@@ -602,6 +641,10 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "Se tiver um pedido, informe o código dele (ex.: OX-XXXXXXXXXX).")
         return
 
+    if query.data == "athena_android_menu":
+        await query.message.reply_text(
+            ATHENA_ANDROID_MENU_TEXT, reply_markup=athena_android_keyboard())
+        return
     if query.data == "ios_menu":
         await query.message.reply_text(IOS_MENU_TEXT, reply_markup=ios_keyboard())
         return
@@ -819,7 +862,7 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     lines.append("")
     lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
     lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
-    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, athena1/7/30, ultima1/7/30, certificado")
+    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1/7/30 (Android sem root), athena1/7/30, ultima1/7/30, certificado")
     lines.append("Para adicionar vários Gmails de uma vez: /addlote e cole a lista")
     lines.append("O lote de 10 sai do mesmo estoque gmail, não precisa adicionar separado.")
     await update.message.reply_text("\n".join(lines))
@@ -900,7 +943,7 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(
             "Uso: /addkey PLANO SUA-KEY-AQUI\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI\n"
-            "Planos: teste, 24h, 7d, 15d, 30d, gmail, athena1, athena7, athena30, ultima1, ultima7, ultima30, certificado")
+            "Planos: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1, athenaandroid7, athenaandroid30, athena1, athena7, athena30, ultima1, ultima7, ultima30, certificado")
         return
     plan_id = context.args[0].strip().lower()
     key = " ".join(context.args[1:]).strip()
@@ -918,7 +961,7 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if plan_id not in PLANS:
         await update.message.reply_text(
-            "Plano não reconhecido. Use: teste, 24h, 7d, 15d, 30d, gmail, athena1/7/30, ultima1/7/30, certificado\n"
+            "Plano não reconhecido. Use: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1/7/30, athena1/7/30, ultima1/7/30, certificado\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI")
         return
     extracted = False
@@ -960,8 +1003,8 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
             return
         extracted = found != key
         key = found
-        if PLANS[plan_id].get("ios"):
-            gmail_bonus = None  # bônus Gmail é só das keys Android/AQUA
+        if PLANS[plan_id].get("ios") or PLANS[plan_id].get("android_sem_root"):
+            gmail_bonus = None  # bônus Gmail é só das keys AQUA (root)
             bonus_validity = None
     if gmail_bonus and keys_store.bonus_exists(gmail_bonus):
         # Mesmo bônus já pareado/avulso: adiciona só a key, sem duplicar.
@@ -1647,6 +1690,7 @@ def main() -> None:
            .post_init(_post_init).build())
     app.add_handler(CommandHandler("start", start))
     app.add_handler(CommandHandler("comprar", comprar_cmd))
+    app.add_handler(CommandHandler("athenaandroid", athenaandroid_cmd))
     app.add_handler(CommandHandler("iphone", iphone_cmd))
     app.add_handler(CommandHandler("gmail", gmail_cmd))
     app.add_handler(CommandHandler("contas", contas_cmd))
