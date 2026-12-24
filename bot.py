@@ -1504,6 +1504,7 @@ async def _process_teach_package(context, chat_id: int) -> None:
     file_ids = pkg["file_ids"][:TEACH_PACKAGE_MAX]
     excess = pkg.get("excess", 0)
     learned_items = []
+    duplicate_notes = []
     reasons = []
     # Lotes de até 5 prints por chamada de visão, juntando o resumo de
     # cada lote; falha num lote/print não descarta o resto do pacote.
@@ -1549,7 +1550,11 @@ async def _process_teach_package(context, chat_id: int) -> None:
                     one, one_reason = None, f"erro interno ({type(exc).__name__})"
                 if one:
                     try:
-                        ai_chat.add_teaching(one); learned_items.append(one)
+                        res = ai_chat.add_teaching_detailed(one)
+                        if res["status"] == "duplicate":
+                            duplicate_notes.append(res["index"])
+                        else:
+                            learned_items.append(res["saved_text"] or one)
                     except Exception as exc:
                         reasons.append(f"li o print mas não consegui salvar ({type(exc).__name__})")
                 else:
@@ -1557,8 +1562,11 @@ async def _process_teach_package(context, chat_id: int) -> None:
             continue
         if learned:
             try:
-                ai_chat.add_teaching(learned)
-                learned_items.append(learned)
+                res = ai_chat.add_teaching_detailed(learned)
+                if res["status"] == "duplicate":
+                    duplicate_notes.append(res["index"])
+                else:
+                    learned_items.append(res["saved_text"] or learned)
                 continue
             except Exception as exc:
                 log.exception("Falha ao salvar ensinamento do pacote")
@@ -1569,6 +1577,9 @@ async def _process_teach_package(context, chat_id: int) -> None:
         lines = [f"{i}. {x[:220]}" for i, x in enumerate(learned_items, 1)]
         text = (f"✅ Aprendi do pacote de {len(file_ids)} print(s)! "
                 f"Agora são {total} ensinamento(s).\n" + "\n".join(lines))
+        if duplicate_notes:
+            nums = ", ".join(f"nº {n}" for n in dict.fromkeys(duplicate_notes))
+            text += f"\n👍 Parte repetida não salvei de novo: já sabia disso ({nums})."
         if reasons:
             text += f"\n⚠️ Parte não entrou: " + "; ".join(
                 f"{reasons.count(r)}x {r}" for r in dict.fromkeys(reasons)) + "."
@@ -1577,6 +1588,12 @@ async def _process_teach_package(context, chat_id: int) -> None:
                      f"{TEACH_PACKAGE_MAX} por pacote e ficaram de fora; "
                      "manda eles num pacote novo com /ensinar.")
         text += "\nVer todos: /ensinamentos · Tirar um: /desensinar NUMERO"
+    elif duplicate_notes and not reasons:
+        nums = ", ".join(f"nº {n}" for n in dict.fromkeys(duplicate_notes))
+        text = (f"👍 Já sabia disso, Douglas: o pacote de {len(file_ids)} "
+                f"print(s) repete ensinamento(s) que já tenho ({nums}), "
+                f"então não salvei de novo. Continuam {total} ensinamento(s).\n"
+                "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
     else:
         detail = "; ".join(
             f"{reasons.count(r)}x {r}" for r in dict.fromkeys(reasons)) or "motivo desconhecido"
@@ -1602,12 +1619,18 @@ async def ensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
             "Exemplo: /ensinar Horário de atendimento é das 8h às 22h.\n"
             "Com print: manda a foto no privado com a legenda /ensinar."); return
     try:
-        total = ai_chat.add_teaching(text)
+        res = ai_chat.add_teaching_detailed(text)
     except Exception:
         log.exception("Falha ao salvar ensinamento")
         await update.message.reply_text("Não consegui salvar agora. Tenta de novo em instantes."); return
+    if res["status"] == "duplicate":
+        await update.message.reply_text(
+            f"👍 Já sabia disso, Douglas: é o ensinamento nº {res['index']}, "
+            f"não salvei de novo. Continuam {res['total']} ensinamento(s).\n"
+            "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO"); return
+    note = " Salvei só a parte nova, o resto já sabia." if res["status"] == "partial" else ""
     await update.message.reply_text(
-        f"✅ Aprendido! Agora são {total} ensinamento(s) valendo nas respostas da IA.\n"
+        f"✅ Aprendido!{note} Agora são {res['total']} ensinamento(s) valendo nas respostas da IA.\n"
         "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
 
 async def ensinamentos_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1722,10 +1745,17 @@ async def ai_reply(update: Update,
                 + "Tenta encaminhar de novo ou manda como print com a legenda "
                 "/ensinar.")
             return
-        total = ai_chat.add_teaching(learned)
+        res = ai_chat.add_teaching_detailed(learned)
+        if res["status"] == "duplicate":
+            await msg.reply_text(
+                f"👍 Já sabia disso, Douglas: é o ensinamento nº {res['index']}, "
+                f"não salvei de novo. Continuam {res['total']} ensinamento(s).\n"
+                "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO"); return
+        saved = res["saved_text"] or learned
+        note = " Salvei só a parte nova." if res["status"] == "partial" else ""
         await msg.reply_text(
-            f"✅ Aprendi da mensagem encaminhada! Agora são {total} "
-            f"ensinamento(s).\nO que eu aprendi: {learned[:500]}\n"
+            f"✅ Aprendi da mensagem encaminhada!{note} Agora são {res['total']} "
+            f"ensinamento(s).\nO que eu aprendi: {saved[:500]}\n"
             "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
         return
     # Admin no privado manda print com legenda /ensinar = IA aprende do print.
@@ -1743,14 +1773,21 @@ async def ai_reply(update: Update,
                 "ensina por texto: /ensinar e o texto.")
             return
         try:
-            total = ai_chat.add_teaching(learned)
+            res = ai_chat.add_teaching_detailed(learned)
         except Exception:
             log.exception("Falha ao salvar ensinamento do print")
             await msg.reply_text("Li o print, mas não consegui salvar agora. Tenta de novo em instantes.")
             return
+        if res["status"] == "duplicate":
+            await msg.reply_text(
+                f"👍 Já sabia disso, Douglas: é o ensinamento nº {res['index']}, "
+                f"não salvei de novo. Continuam {res['total']} ensinamento(s).\n"
+                "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO"); return
+        saved = res["saved_text"] or learned
+        note = " Salvei só a parte nova." if res["status"] == "partial" else ""
         await msg.reply_text(
-            f"✅ Aprendi do print! Agora são {total} ensinamento(s).\n"
-            f"O que eu aprendi: {learned[:500]}\n"
+            f"✅ Aprendi do print!{note} Agora são {res['total']} ensinamento(s).\n"
+            f"O que eu aprendi: {saved[:500]}\n"
             "Ver todos: /ensinamentos · Tirar um: /desensinar NUMERO")
         return
     if text_in.startswith("/"):
