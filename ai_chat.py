@@ -7,10 +7,13 @@ Ativação: defina GEMINI_API_KEY (grátis no Google AI Studio) ou
 OPENAI_API_KEY nas variáveis de ambiente. Sem chave, a IA fica desligada
 e o bot de vendas funciona normalmente.
 """
+import difflib
 import json
 import logging
 import os
+import re
 import time
+import unicodedata
 
 import requests
 
@@ -150,13 +153,92 @@ _KNOWLEDGE_FILE = os.path.join(os.environ.get("DATA_DIR", "."), "ai_knowledge.js
 MAX_TEACHING_CHARS = 1000
 MAX_TEACHINGS = 100
 
+def _teaching_tag(text):
+    m = re.match(r"^\s*(\[[^\]]{1,40}\])\s*", text or "")
+    return m.group(1) if m else ""
+
+def _normalize_teaching(text):
+    """Normaliza p/ comparar: sem etiqueta, acento, caixa ou pontuação."""
+    text = re.sub(r"^\s*\[[^\]]{1,40}\]\s*", "", text or "")
+    text = unicodedata.normalize("NFKD", text)
+    text = "".join(c for c in text if not unicodedata.combining(c))
+    text = re.sub(r"[^a-z0-9]+", " ", text.lower())
+    return " ".join(text.split())
+
+_STOPWORDS = {"a","o","as","os","um","uma","de","do","da","dos","das","e","em","no","na","nos","nas","para","por","com","que","se","ao","aos"}
+def _content_tokens(normalized):
+    toks = [t for t in normalized.split() if t not in _STOPWORDS]
+    return set(toks) if toks else set(normalized.split())
+
+def _teaching_similarity(a, b):
+    na, nb = _normalize_teaching(a), _normalize_teaching(b)
+    if not na or not nb:
+        return 0.0
+    if na == nb:
+        return 1.0
+    if na in nb or nb in na:
+        return min(len(na), len(nb)) / max(len(na), len(nb)) if max(len(na), len(nb)) else 0.0
+    ta, tb = _content_tokens(na), _content_tokens(nb)
+    jaccard = len(ta & tb) / len(ta | tb) if ta | tb else 0.0
+    # SequenceMatcher só em textos não enormes; ensinamento tem teto de 1000.
+    seq = difflib.SequenceMatcher(None, na, nb).ratio()
+    return max(jaccard, seq)
+
+def _is_duplicate_teaching(new_text, old_text):
+    na, nb = _normalize_teaching(new_text), _normalize_teaching(old_text)
+    if not na or not nb:
+        return False
+    if na == nb:
+        return True
+    # Novo contido no antigo (ou quase todo) = já sabia.
+    if na in nb:
+        return True
+    ta, tb = _content_tokens(na), _content_tokens(nb)
+    if ta and len(ta & tb) / len(ta) >= 0.85:
+        return True
+    if ta and tb and len(ta & tb) / len(ta | tb) >= 0.75:
+        return True
+    return _teaching_similarity(new_text, old_text) >= 0.88
+
+def _new_part_only(text, items):
+    """Se parte já existe, devolve só os trechos novos (ou None)."""
+    tag = _teaching_tag(text)
+    body = re.sub(r"^\s*\[[^\]]{1,40}\]\s*", "", text or "")
+    parts = [x.strip(" -•") for x in re.split(r"(?<=[.!?;])\s+|\s*[;•]\s*", body) if len(x.strip()) >= 12]
+    if len(parts) < 2:
+        return None
+    kept, dropped = [], False
+    for part in parts:
+        if any(_is_duplicate_teaching(part, old) for old in items):
+            dropped = True
+        else:
+            kept.append(part)
+    if not dropped or not kept:
+        return None
+    joined = ". ".join(x.rstrip(".") for x in kept) + "."
+    return ((tag + " ") if tag else "") + joined
+
 def _load_teachings():
     try:
         with open(_KNOWLEDGE_FILE, encoding="utf-8") as f:
             data = json.load(f)
-        return [str(x) for x in data if str(x).strip()][-MAX_TEACHINGS:]
+        raw = [str(x) for x in data if str(x).strip()][-MAX_TEACHINGS:]
     except Exception:
         return []
+    # Limpa duplicatas exatas (normalizadas) já salvas, mantendo a 1ª
+    # ocorrência e todo conteúdo único.
+    seen, items = set(), []
+    for item in raw:
+        key = _normalize_teaching(item)
+        if key and key in seen:
+            continue
+        seen.add(key); items.append(item)
+    if len(items) != len(raw):
+        try:
+            _save_teachings(items)
+        except Exception:
+            pass
+    return items
 
 def _save_teachings(items):
     folder = os.path.dirname(_KNOWLEDGE_FILE)
@@ -167,15 +249,38 @@ def _save_teachings(items):
         json.dump(items, f, ensure_ascii=False)
     os.replace(tmp, _KNOWLEDGE_FILE)
 
-def add_teaching(text):
+def add_teaching_detailed(text):
+    """Salva sem repetir. Retorna dict com status/total/index/saved_text.
+
+    status: added | partial (só parte nova) | duplicate | invalid.
+    Em duplicate, index é o número (1-based) do ensinamento existente.
+    """
     text = " ".join((text or "").split())[:MAX_TEACHING_CHARS]
     if len(text) < 3:
-        return None
+        return {"status": "invalid", "total": len(_load_teachings()),
+                "index": None, "saved_text": None}
     items = _load_teachings()
-    items.append(text)
+    for i, old in enumerate(items, 1):
+        if _is_duplicate_teaching(text, old):
+            return {"status": "duplicate", "total": len(items),
+                    "index": i, "saved_text": None, "existing": old}
+    partial = _new_part_only(text, items)
+    to_save = partial or text
+    # Parte nova também não pode repetir outro item inteiro.
+    for i, old in enumerate(items, 1):
+        if _is_duplicate_teaching(to_save, old):
+            return {"status": "duplicate", "total": len(items),
+                    "index": i, "saved_text": None, "existing": old}
+    items.append(to_save[:MAX_TEACHING_CHARS])
     items = items[-MAX_TEACHINGS:]
     _save_teachings(items)
-    return len(items)
+    return {"status": "partial" if partial else "added",
+            "total": len(items), "index": len(items),
+            "saved_text": to_save}
+
+def add_teaching(text):
+    result = add_teaching_detailed(text)
+    return result["total"] if result["status"] != "invalid" else None
 
 def list_teachings():
     return _load_teachings()
