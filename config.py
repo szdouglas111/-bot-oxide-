@@ -84,6 +84,22 @@ PLANS["certificado"] = {
     "mod": "certificado",
 }
 
+# ATHENA OXIDE Android SEM ROOT (aprovado por Douglas 2026-12-24):
+# seção própria no /start ("Android SEM ROOT — ATHENA"), preços de
+# lançamento. Estoque por plano: athenaandroid1/7/30 (distinto dos
+# pools iPhone athena1/7/30). Entrega só com instruções, sem os
+# arquivos de root Android nem arquivos iOS.
+ATHENA_ANDROID_PRICES = {1: 19.90, 7: 59.90, 30: 119.90}
+for _days, _price in ATHENA_ANDROID_PRICES.items():
+    _dur = "1 dia" if _days == 1 else f"{_days} dias"
+    PLANS[f"athenaandroid{_days}"] = {
+        "label": f"ATHENA OXIDE Android (SEM ROOT) — {_dur}",
+        "duration": _dur,
+        "price": _price,
+        "android_sem_root": True,
+        "mod": "athena_android",
+    }
+
 # Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
 RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
 
