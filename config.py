@@ -100,6 +100,24 @@ for _days, _price in ATHENA_ANDROID_PRICES.items():
         "mod": "athena_android",
     }
 
+# Apelidos curtos de plano (pedido do Douglas 2026-12-24): "aa" =
+# Athena Android, pra digitar pouco no /addkey e /removerultima.
+# O nome longo continua funcionando; o pool interno não muda.
+PLAN_ALIASES = {
+    "aa1": "athenaandroid1",
+    "aa7": "athenaandroid7",
+    "aa30": "athenaandroid30",
+}
+# Nome curto pra exibir (ex.: /estoque mostra aa7, não o nome longo).
+PLAN_DISPLAY_NAMES = {v: k for k, v in PLAN_ALIASES.items()}
+
+
+def resolve_plan_id(plan_id: str) -> str:
+    """Traduz apelido curto (aa7) pro plano real; resto passa igual."""
+    pid = (plan_id or "").strip().lower()
+    return PLAN_ALIASES.get(pid, pid)
+
+
 # Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
 RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
 
