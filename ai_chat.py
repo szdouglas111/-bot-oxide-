@@ -213,7 +213,15 @@ def _system_prompt(is_owner=False):
         return prompt
     extra = "\n".join(f"- {x}" for x in items)
     return (prompt + "\n\nENSINAMENTOS DO DONO (valem como regra da loja; "
-            "se brigarem com preço/regra fixa acima, vale a regra fixa):\n" + extra)
+            "se brigarem com preço/regra fixa acima, vale a regra fixa). "
+            "Cada ensinamento pode começar com etiqueta de produto+plataforma, "
+            "ex.: [ATHENA iOS], [ATHENA Android], [AQUA Android], [ULTIMA iOS], "
+            "[GERAL]. Use SOMENTE o ensinamento da plataforma/produto que a "
+            "pessoa perguntou: ensinamento de iPhone/iOS NUNCA vale pra Android "
+            "e vice-versa, mesmo com o mesmo nome de mod (Athena iOS é outro "
+            "produto do Athena Android). Se a pessoa não disser a plataforma, "
+            "pergunte se é iPhone ou Android antes de usar ensinamento "
+            "etiquetado de plataforma. [GERAL] vale pra todos:\n" + extra)
 
 # Limite simples por usuário para não gastar IA à toa.
 _last_reply: dict[int, float] = {}
@@ -451,7 +459,17 @@ def extract_teaching_from_images_detailed(images, caption="", is_owner=True):
          "inglês): leia todos os painéis com calma, traduza o que importa "
          "e extraia só o conhecimento útil de suporte/vendas escrito ou "
          "mostrado nele. Resuma em português, em no máximo 900 caracteres, "
-         "como uma regra/resposta que a IA deve usar com clientes. Não "
+         "como uma regra/resposta que a IA deve usar com clientes. "
+         "OBRIGATÓRIO: comece o resumo com a etiqueta do produto+plataforma "
+         "detectados nos prints, entre colchetes, ex.: [ATHENA iOS], "
+         "[ATHENA Android], [AQUA Android], [ULTIMA iOS], [ULTIMA Android], "
+         "[CRY4ME Android], [MAGIC Android]. iPhone/iOS e Android são "
+         "plataformas diferentes mesmo com o mesmo nome de mod: detecte "
+         "pelos prints (GBOX/ESIGN/certificado/.ipa = iOS; APK/launcher/"
+         "root/KernelSU = Android) e nunca misture as duas no mesmo resumo; "
+         "se o pacote tiver as duas plataformas, resuma só a predominante e "
+         "etiquete ela. Se não der pra saber produto/plataforma, use "
+         "[GERAL]. Não "
          "copie nomes de pessoas, contatos, links de outras lojas, senhas, "
          "keys ou promessas de key grátis. Só responda NADA se realmente "
          "não houver nenhum texto útil legível no print.")
@@ -498,7 +516,9 @@ def extract_teaching_from_images_detailed(images, caption="", is_owner=True):
                 t = "".join(x.get("text", "") for x in parts).strip()
                 t = " ".join(t.split())[:MAX_TEACHING_CHARS]
                 if t and t.upper() != "NADA" and len(t) >= 10:
-                    return t, None
+                    if not t.startswith("["):
+                        t = "[GERAL] " + t
+                    return t[:MAX_TEACHING_CHARS], None
                 last_reason = ("a IA leu o print mas não achou conteúdo útil "
                                "pra ensinar nele")
                 break  # tenta o modelo reserva, sem repetir o mesmo
@@ -528,7 +548,10 @@ def extract_teaching_from_text(raw_text):
         return None
     if not GEMINI_API_KEY:
         return raw[:MAX_TEACHING_CHARS]
-    q = ("Resuma em português, em no máximo 900 caracteres, o conhecimento "
+    q = ("Resuma em português, em no máximo 900 caracteres, começando com "
+         "a etiqueta de produto+plataforma detectada entre colchetes, ex.: "
+         "[ATHENA iOS], [ATHENA Android], [AQUA Android], [GERAL] se não "
+         "der pra saber (iOS e Android nunca se misturam), o conhecimento "
          "útil de suporte/vendas desta postagem encaminhada pelo dono da "
          "loja, como regra/resposta que a IA deve usar com clientes. Não "
          "copie nomes, contatos, links de outras lojas, senhas, keys ou "
