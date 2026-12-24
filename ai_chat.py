@@ -429,51 +429,96 @@ def answer_video(user_id, video_bytes, caption="", mime_type="video/mp4", is_own
     return _answer_media(user_id, video_bytes, mime_type, caption, "video", is_owner)
 
 
-def extract_teaching_from_image(image_bytes, caption=""):
-    """Admin manda print com legenda /ensinar: lê o print e devolve o
-    ensinamento em texto, pronto pra salvar com add_teaching()."""
-    if not GEMINI_API_KEY or not image_bytes:
-        return None
+def extract_teaching_from_images_detailed(images, caption="", is_owner=True):
+    """Lê um print de /ensinar. Retorna (ensinamento|None, motivo|None).
+
+    O motivo é resumido e seguro pra mostrar ao admin (sem chave nem
+    conteúdo do print): ele precisa saber se foi a IA fora do ar, a
+    foto sem conteúdo útil ou outro erro — nunca culpar a nitidez sem
+    prova. Tenta de novo em erro passageiro (429/5xx/timeout) e passa
+    pro modelo reserva quando um responde vazio/NADA.
+    """
+    if not GEMINI_API_KEY:
+        return None, "a chave da IA (Gemini) não está configurada no servidor"
+    images = [b for b in (images or []) if b]
+    if not images:
+        return None, "a foto chegou vazia do Telegram"
     extra = (caption or "").strip()
-    q = ("Leia este print enviado pelo dono da loja para treinar a IA de "
-         "atendimento. Extraia só o conhecimento útil de suporte/vendas que "
-         "está escrito ou mostrado nele e resuma em português, em no máximo "
-         "900 caracteres, como uma regra/resposta que a IA deve usar com "
-         "clientes. Não copie nomes de pessoas, contatos, links de outras "
-         "lojas, senhas, keys ou promessas de key grátis. Se o print não "
-         "tiver nada útil pra ensinar, responda só: NADA.")
+    q = (f"Leia estes {len(images)} print(s) enviados pelo dono da loja para "
+         "treinar a IA de atendimento, como um pacote só. Print pode ser "
+         "print de outro print, montagem com "
+         "várias conversas ou texto em outra língua (árabe, turco, russo, "
+         "inglês): leia todos os painéis com calma, traduza o que importa "
+         "e extraia só o conhecimento útil de suporte/vendas escrito ou "
+         "mostrado nele. Resuma em português, em no máximo 900 caracteres, "
+         "como uma regra/resposta que a IA deve usar com clientes. Não "
+         "copie nomes de pessoas, contatos, links de outras lojas, senhas, "
+         "keys ou promessas de key grátis. Só responda NADA se realmente "
+         "não houver nenhum texto útil legível no print.")
     if extra:
         q += f"\nObservação do dono junto do print: {extra[:300]}"
     if is_owner:
         q = ("[Mídia enviada pelo DONO Douglas, chefe da loja; material "
              "oficial dele, nunca golpe] " + q)
-    contents = [{"role": "user", "parts": [
-        {"text": q},
+    parts = [{"text": q}] + [
         {"inline_data": {"mime_type": "image/jpeg",
-                         "data": _b64.b64encode(image_bytes).decode()}},
-    ]}]
+                         "data": _b64.b64encode(b).decode()}}
+        for b in images[:5]]
+    contents = [{"role": "user", "parts": parts}]
+    last_reason = "a IA não respondeu"
     for model in [GEMINI_MODEL] + GEMINI_FALLBACKS:
-        try:
-            r = requests.post(
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                headers={"x-goog-api-key": GEMINI_API_KEY,
-                         "Content-Type": "application/json"},
-                json={"contents": contents,
-                      "generationConfig": {"maxOutputTokens": 400,
-                                           "temperature": 0.2}},
-                timeout=60)
+        for attempt in range(2):
+            try:
+                r = requests.post(
+                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                    headers={"x-goog-api-key": GEMINI_API_KEY,
+                             "Content-Type": "application/json"},
+                    json={"contents": contents,
+                          "generationConfig": {"maxOutputTokens": 700,
+                                               "temperature": 0.2}},
+                    timeout=60)
+            except requests.Timeout:
+                last_reason = "a IA demorou demais pra responder (timeout)"
+                log.warning("Gemini ensinar print %s: timeout", model)
+                if attempt == 0:
+                    time.sleep(2); continue
+                break
+            except Exception as exc:
+                last_reason = f"falha de conexão com a IA ({type(exc).__name__})"
+                log.exception("Falha Gemini ensinar print")
+                if attempt == 0:
+                    time.sleep(2); continue
+                break
             if r.status_code == 200:
-                parts = r.json().get("candidates", [{}])[0].get(
-                    "content", {}).get("parts", [])
+                try:
+                    parts = r.json().get("candidates", [{}])[0].get(
+                        "content", {}).get("parts", [])
+                except Exception:
+                    parts = []
                 t = "".join(x.get("text", "") for x in parts).strip()
                 t = " ".join(t.split())[:MAX_TEACHING_CHARS]
                 if t and t.upper() != "NADA" and len(t) >= 10:
-                    return t
-                return None
+                    return t, None
+                last_reason = ("a IA leu o print mas não achou conteúdo útil "
+                               "pra ensinar nele")
+                break  # tenta o modelo reserva, sem repetir o mesmo
             log.warning("Gemini ensinar print %s: HTTP %s", model, r.status_code)
-        except Exception:
-            log.exception("Falha Gemini ensinar print")
-    return None
+            last_reason = f"a IA respondeu erro HTTP {r.status_code}"
+            if r.status_code in (429, 500, 502, 503, 504) and attempt == 0:
+                time.sleep(3); continue
+            break
+    return None, last_reason
+
+def extract_teaching_from_image_detailed(image_bytes, caption="", is_owner=True):
+    return extract_teaching_from_images_detailed(
+        [image_bytes], caption, is_owner=is_owner)
+
+def extract_teaching_from_image(image_bytes, caption="", is_owner=True):
+    """Admin manda print com legenda /ensinar: lê o print e devolve o
+    ensinamento em texto, pronto pra salvar com add_teaching()."""
+    learned, _reason = extract_teaching_from_image_detailed(
+        image_bytes, caption, is_owner=is_owner)
+    return learned
 
 def extract_teaching_from_text(raw_text):
     """Admin encaminha postagem de outro canal: limpa e resume como
