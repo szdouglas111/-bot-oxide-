@@ -36,7 +36,8 @@ import reseller_applications
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
                     RESELLER_PACKAGE_LABEL, RESELLER_PACKAGE_PLAN_ID,
                     RESELLER_PACKAGE_PLANS, RESELLER_PACKAGE_PRICE,
-                    IOS_MODS, RESELLER_PRICES, is_admin,
+                    IOS_MODS, PLAN_DISPLAY_NAMES, RESELLER_PRICES, is_admin,
+                    resolve_plan_id,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
 
@@ -856,13 +857,14 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         else:
             bonus_note = (f" ({bonus_counts[plan_id]} com Gmail bônus)"
                           if bonus_counts.get(plan_id) else "")
-            lines.append(f"• {plan_id} ({plan['label']}): "
+            display_id = PLAN_DISPLAY_NAMES.get(plan_id, plan_id)
+            lines.append(f"• {display_id} ({plan['label']}): "
                          f"{counts[plan_id]}{bonus_note}")
     lines.append(f"Já entregues: {keys_store.count_used()}")
     lines.append("")
     lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
     lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
-    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1/7/30 (Android sem root), athena1/7/30, ultima1/7/30, certificado")
+    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30 (Athena Android sem root), athena1/7/30, ultima1/7/30, certificado")
     lines.append("Para adicionar vários Gmails de uma vez: /addlote e cole a lista")
     lines.append("O lote de 10 sai do mesmo estoque gmail, não precisa adicionar separado.")
     await update.message.reply_text("\n".join(lines))
@@ -870,7 +872,7 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def removerultima_cmd(update, context):
     if not is_admin(update.effective_user.id): return
-    plan=(context.args[0].lower() if context.args else "gmail")
+    plan=resolve_plan_id(context.args[0]) if context.args else "gmail"
     removed = keys_store.remove_last_entry(plan)
     if removed:
         _key, bonus = removed
@@ -943,9 +945,9 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         await update.message.reply_text(
             "Uso: /addkey PLANO SUA-KEY-AQUI\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI\n"
-            "Planos: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1, athenaandroid7, athenaandroid30, athena1, athena7, athena30, ultima1, ultima7, ultima30, certificado")
+            "Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1, aa7, aa30 (Athena Android sem root), athena1, athena7, athena30, ultima1, ultima7, ultima30, certificado")
         return
-    plan_id = context.args[0].strip().lower()
+    plan_id = resolve_plan_id(context.args[0])
     key = " ".join(context.args[1:]).strip()
     if plan_id == "gmail10":
         await update.message.reply_text(
@@ -961,7 +963,7 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         return
     if plan_id not in PLANS:
         await update.message.reply_text(
-            "Plano não reconhecido. Use: teste, 24h, 7d, 15d, 30d, gmail, athenaandroid1/7/30, athena1/7/30, ultima1/7/30, certificado\n"
+            "Plano não reconhecido. Use: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30 (Athena Android sem root), athena1/7/30, ultima1/7/30, certificado\n"
             "Exemplo: /addkey 7d SUA-KEY-AQUI")
         return
     extracted = False
