@@ -1447,51 +1447,147 @@ async def ia_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 
-# Álbum de prints pra ensinar: Telegram manda cada foto separada, com o
-# mesmo media_group_id. Juntamos por alguns segundos e aprendemos de todas.
-_teach_albums: dict[str, dict] = {}
+# Pacote de prints pra ensinar: Telegram manda álbum de no máximo 10
+# fotos por vez, cada foto separada com o mesmo media_group_id. Pra
+# ensinar com 20+ prints, o Douglas manda álbuns seguidos com legenda
+# /ensinar: juntamos os álbuns que chegam em sequência num pacote só
+# de até 50 prints e processamos em lotes de 5 por chamada de visão
+# (50 prints = 10 lotes), salvando cada lote assim que aprende: se um
+# lote falhar, os anteriores já estão salvos (salvamento parcial).
+TEACH_PACKAGE_MAX = 50
+TEACH_PACKAGE_QUIET_SECONDS = 25
+TEACH_BATCH_SIZE = 5
+_teach_packages: dict[int, dict] = {}
 
-async def _process_teach_album(context, key: str) -> None:
-    await asyncio.sleep(4)
-    album = _teach_albums.pop(key, None)
-    if not album or not album.get("teach"):
-        return
-    learned_items = []
-    failed = 0
-    for file_id in album["file_ids"][:10]:
+async def _download_file(context, file_id):
+    """Baixa um print com uma nova tentativa. (bytes|None, motivo|None)"""
+    last_reason = None
+    for attempt in range(2):
         try:
             f = await context.bot.get_file(file_id)
-            data = bytes(await f.download_as_bytearray())
-            learned = await asyncio.to_thread(
-                ai_chat.extract_teaching_from_image, data, album.get("note", ""))
-        except Exception:
-            log.exception("Falha ao aprender de print do álbum")
-            learned = None
+            return bytes(await f.download_as_bytearray()), None
+        except Exception as exc:
+            log.exception("Falha ao baixar print do /ensinar")
+            last_reason = f"não consegui baixar a foto do Telegram ({type(exc).__name__})"
+            if attempt == 0:
+                await asyncio.sleep(2)
+    return None, last_reason
+
+async def _learn_from_file_id(context, file_id, note=""):
+    """Um print só (legenda /ensinar ou encaminhado). (texto|None, motivo|None)"""
+    data, reason = await _download_file(context, file_id)
+    if data is None:
+        return None, reason
+    try:
+        return await asyncio.to_thread(
+            ai_chat.extract_teaching_from_image_detailed, data, note)
+    except Exception as exc:
+        log.exception("Falha ao aprender de print")
+        return None, f"erro interno ao ler o print ({type(exc).__name__})"
+
+async def _process_teach_package(context, chat_id: int) -> None:
+    # Espera o pacote parar de chegar (silêncio) ou encher o limite:
+    # álbum seguinte enviado logo depois entra no mesmo ensino.
+    started = time.time()
+    while time.time() - started < 180:
+        pkg = _teach_packages.get(chat_id)
+        if pkg is None:
+            return
+        if len(pkg["file_ids"]) >= TEACH_PACKAGE_MAX:
+            break
+        if time.time() - pkg.get("updated_at", started) >= TEACH_PACKAGE_QUIET_SECONDS:
+            break
+        await asyncio.sleep(0.5)
+    pkg = _teach_packages.pop(chat_id, None)
+    if not pkg or not pkg.get("teach"):
+        return
+    file_ids = pkg["file_ids"][:TEACH_PACKAGE_MAX]
+    excess = pkg.get("excess", 0)
+    learned_items = []
+    reasons = []
+    # Lotes de até 5 prints por chamada de visão, juntando o resumo de
+    # cada lote; falha num lote/print não descarta o resto do pacote.
+    total_batches = (len(file_ids) + TEACH_BATCH_SIZE - 1) // TEACH_BATCH_SIZE
+    for i in range(0, len(file_ids), TEACH_BATCH_SIZE):
+        batch_ids = file_ids[i:i + TEACH_BATCH_SIZE]
+        if total_batches > 1:
+            try:
+                await context.bot.send_message(
+                    chat_id=chat_id,
+                    text=(f"🧠 Aprendendo lote {i // TEACH_BATCH_SIZE + 1}/"
+                          f"{total_batches} ({len(batch_ids)} prints) do "
+                          f"pacote de {len(file_ids)}..."))
+            except Exception:
+                log.exception("Falha ao avisar progresso do pacote")
+        images = []
+        for file_id in batch_ids:
+            data, reason = await _download_file(context, file_id)
+            if data is None:
+                reasons.append(reason or "motivo desconhecido")
+            else:
+                images.append(data)
+        if not images:
+            continue
+        try:
+            learned, reason = await asyncio.to_thread(
+                ai_chat.extract_teaching_from_images_detailed,
+                images, pkg.get("note", ""))
+        except Exception as exc:
+            log.exception("Falha ao aprender de lote de prints")
+            learned, reason = None, f"erro interno ao ler os prints ({type(exc).__name__})"
+        if (not learned and len(images) > 1 and reason
+                and "não achou conteúdo útil" in reason):
+            # IA leu o lote mas não achou conteúdo: tenta print por
+            # print. Erro HTTP/timeout não repete print a print (seria
+            # o mesmo erro, demorando muito); o lote fica no motivo.
+            for data in images:
+                try:
+                    one, one_reason = await asyncio.to_thread(
+                        ai_chat.extract_teaching_from_image_detailed,
+                        data, pkg.get("note", ""))
+                except Exception as exc:
+                    one, one_reason = None, f"erro interno ({type(exc).__name__})"
+                if one:
+                    try:
+                        ai_chat.add_teaching(one); learned_items.append(one)
+                    except Exception as exc:
+                        reasons.append(f"li o print mas não consegui salvar ({type(exc).__name__})")
+                else:
+                    reasons.append(one_reason or reason or "motivo desconhecido")
+            continue
         if learned:
             try:
                 ai_chat.add_teaching(learned)
                 learned_items.append(learned)
-            except Exception:
-                log.exception("Falha ao salvar ensinamento do álbum")
-                failed += 1
-        else:
-            failed += 1
+                continue
+            except Exception as exc:
+                log.exception("Falha ao salvar ensinamento do pacote")
+                reason = f"li os prints mas não consegui salvar ({type(exc).__name__})"
+        reasons.append(reason or "motivo desconhecido")
     total = len(ai_chat.list_teachings())
     if learned_items:
         lines = [f"{i}. {x[:220]}" for i, x in enumerate(learned_items, 1)]
-        text = (f"✅ Aprendi de {len(learned_items)} print(s) do pacote! "
+        text = (f"✅ Aprendi do pacote de {len(file_ids)} print(s)! "
                 f"Agora são {total} ensinamento(s).\n" + "\n".join(lines))
-        if failed:
-            text += f"\n⚠️ {failed} print(s) não consegui ler."
+        if reasons:
+            text += f"\n⚠️ Parte não entrou: " + "; ".join(
+                f"{reasons.count(r)}x {r}" for r in dict.fromkeys(reasons)) + "."
+        if excess:
+            text += (f"\n⚠️ {excess} print(s) passaram do limite de "
+                     f"{TEACH_PACKAGE_MAX} por pacote e ficaram de fora; "
+                     "manda eles num pacote novo com /ensinar.")
         text += "\nVer todos: /ensinamentos · Tirar um: /desensinar NUMERO"
     else:
-        text = ("Não consegui aprender dos prints desse pacote, Douglas. "
-                "Manda prints mais nítidos, selecionando até 10 fotos com "
-                "a legenda /ensinar.")
+        detail = "; ".join(
+            f"{reasons.count(r)}x {r}" for r in dict.fromkeys(reasons)) or "motivo desconhecido"
+        text = (f"Não consegui aprender dos {len(file_ids)} print(s) desse "
+                f"pacote, Douglas. Motivo: {detail}. "
+                "Manda o mesmo pacote de novo com a legenda /ensinar que "
+                "eu tento outra vez.")
     try:
-        await context.bot.send_message(chat_id=album["chat_id"], text=text[:4000])
+        await context.bot.send_message(chat_id=chat_id, text=text[:4000])
     except Exception:
-        log.exception("Falha ao avisar aprendizado do álbum")
+        log.exception("Falha ao avisar aprendizado do pacote")
 
 async def ensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Admin ensina a IA direto no privado: /ensinar texto do ensinamento."""
@@ -1561,28 +1657,44 @@ async def ai_reply(update: Update,
             _ai_answered_msgs.pop(old_key, None)
         if (msg.chat_id, msg.message_id) in _ai_answered_msgs:
             return  # já respondida; edição não gera resposta duplicada
-    # Admin no privado manda pacote de até 10 prints (álbum) com legenda
-    # /ensinar numa das fotos = aprende de todas, sem enviar uma por uma.
+    # Admin no privado manda álbum(ns) de prints com legenda /ensinar:
+    # álbuns seguidos juntam num pacote de até 50 prints (20/50 ok).
     if (msg.chat.type == "private" and update.effective_user
             and is_admin(update.effective_user.id) and msg.photo
             and getattr(msg, "media_group_id", None)):
-        key = str(msg.media_group_id)
-        album = _teach_albums.get(key)
-        if album is None:
-            album = {"chat_id": msg.chat_id, "file_ids": [],
-                     "teach": False, "note": ""}
-            _teach_albums[key] = album
-            asyncio.create_task(_process_teach_album(context, key))
-        if msg.photo[-1].file_id not in album["file_ids"]:
-            album["file_ids"].append(msg.photo[-1].file_id)
+        pkg = _teach_packages.get(msg.chat_id)
+        if pkg is None:
+            pkg = {"file_ids": [], "teach": False, "note": "",
+                   "updated_at": time.time(), "excess": 0, "acked": False}
+            _teach_packages[msg.chat_id] = pkg
+            asyncio.create_task(_process_teach_package(context, msg.chat_id))
+        pkg["updated_at"] = time.time()
+        if msg.photo[-1].file_id not in pkg["file_ids"]:
+            if len(pkg["file_ids"]) < TEACH_PACKAGE_MAX:
+                pkg["file_ids"].append(msg.photo[-1].file_id)
+            else:
+                pkg["excess"] += 1
         if text_in.strip().lower().startswith("/ensinar"):
-            album["teach"] = True
-            album["note"] = text_in.strip()[len("/ensinar"):].strip()
+            pkg["teach"] = True
+            note = text_in.strip()[len("/ensinar"):].strip()
+            if note and not pkg["note"]:
+                pkg["note"] = note
         if getattr(msg, "forward_origin", None):
             # Pacote encaminhado de outro canal também ensina, sem legenda.
-            album["teach"] = True
-            if text_in and not text_in.startswith("/"):
-                album["note"] = text_in[:300]
+            pkg["teach"] = True
+            if text_in and not text_in.startswith("/") and not pkg["note"]:
+                pkg["note"] = text_in[:300]
+        if pkg["teach"] and not pkg["acked"]:
+            pkg["acked"] = True
+            try:
+                await context.bot.send_message(
+                    chat_id=msg.chat_id,
+                    text=("📥 Recebendo o pacote de prints pra ensinar, Douglas. "
+                          f"Pode mandar mais álbuns seguidos com /ensinar, até "
+                          f"{TEACH_PACKAGE_MAX} prints no total; quando parar de "
+                          "chegar, eu aprendo de todos e te aviso aqui."))
+            except Exception:
+                log.exception("Falha ao avisar recebimento do pacote")
         return
     # Admin no privado encaminha postagem de outro canal = IA aprende dela
     # (texto ou foto), sem precisar tirar print nem escrever legenda.
@@ -1591,22 +1703,23 @@ async def ai_reply(update: Update,
             and getattr(msg, "forward_origin", None)
             and (msg.text or msg.photo)):
         learned = None
+        reason = None
         try:
             if msg.photo:
-                f = await context.bot.get_file(msg.photo[-1].file_id)
-                data = bytes(await f.download_as_bytearray())
-                learned = await asyncio.to_thread(
-                    ai_chat.extract_teaching_from_image, data,
+                learned, reason = await _learn_from_file_id(
+                    context, msg.photo[-1].file_id,
                     text_in[:300] if text_in else "")
             if not learned and text_in:
                 learned = await asyncio.to_thread(
                     ai_chat.extract_teaching_from_text, text_in)
-        except Exception:
+        except Exception as exc:
             log.exception("Falha ao aprender de mensagem encaminhada")
+            reason = f"erro interno ({type(exc).__name__})"
         if not learned:
             await msg.reply_text(
                 "Não consegui aprender dessa mensagem encaminhada, Douglas. "
-                "Tenta encaminhar de novo ou manda como print com a legenda "
+                + (f"Motivo: {reason}. " if reason else "")
+                + "Tenta encaminhar de novo ou manda como print com a legenda "
                 "/ensinar.")
             return
         total = ai_chat.add_teaching(learned)
@@ -1620,19 +1733,14 @@ async def ai_reply(update: Update,
             and is_admin(update.effective_user.id) and msg.photo
             and text_in.strip().lower().startswith("/ensinar")):
         note = text_in.strip()[len("/ensinar"):].strip()
-        try:
-            f = await context.bot.get_file(msg.photo[-1].file_id)
-            data = bytes(await f.download_as_bytearray())
-            learned = await asyncio.to_thread(
-                ai_chat.extract_teaching_from_image, data, note)
-        except Exception:
-            log.exception("Falha ao aprender do print")
-            learned = None
+        learned, reason = await _learn_from_file_id(
+            context, msg.photo[-1].file_id, note)
         if not learned:
             await msg.reply_text(
-                "Não consegui aprender desse print, Douglas. Manda um print "
-                "mais nítido, com a legenda /ensinar, ou ensina por texto: "
-                "/ensinar e o texto.")
+                "Não consegui aprender desse print, Douglas. "
+                + (f"Motivo: {reason}. " if reason else "")
+                + "Manda o mesmo print de novo com a legenda /ensinar, ou "
+                "ensina por texto: /ensinar e o texto.")
             return
         try:
             total = ai_chat.add_teaching(learned)
