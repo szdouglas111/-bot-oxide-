@@ -142,7 +142,9 @@ ATHENA_ANDROID_MENU_TEXT = (
     "1 dia R$ 19,90 · 7 dias R$ 59,90 · 30 dias R$ 119,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "Depois da compra você recebe a key e o passo a passo "
-    "de instalação. Suporte no grupo oficial.")
+    "de instalação. Suporte no grupo oficial.\n\n"
+    "⚠️ Não é compatível com todos os aparelhos e reset de key "
+    "é proibido por segurança (1 key = 1 aparelho).")
 
 
 IOS_MENU_TEXT = (
@@ -152,7 +154,9 @@ IOS_MENU_TEXT = (
     "Certificado GBOX/ESIGN: R$ 39,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
-    "suporte no grupo oficial.")
+    "suporte no grupo oficial.\n\n"
+    "⚠️ ATHENA iOS: só para iOS abaixo de 27 (confira em "
+    "Ajustes > Geral > Sobre); iOS 27+ dá ban.")
 
 
 def welcome_text() -> str:
@@ -1174,6 +1178,8 @@ _GROUP_STRONG_KEYWORDS = (
     "estoque", "tem key", "tem chave", "key", "chave", "root",
     "bootloader", "kernel", "certificado", "gbox", "esign",
     "atualiza", "update", "ban", "unban", "sumiu", "incompativel",
+    "reset", "resetar", "vinculada", "vinculado", "compativel",
+    "ios 27",
     "indica", "desconto", "referral", "discount", "buy", "price",
     "how much", "payment", "help", "precio", "black screen",
     "pantalla negra", "no descarga", "no instala", "no abre",
@@ -1225,13 +1231,26 @@ def _group_support_fallback(text: str) -> str | None:
     Sem isso, uma falha da IA deixava o cliente do grupo sem resposta.
     """
     low = _norm_text(text)
+    if "ios 27" in low or ("27" in low and "iphone" in low):
+        return ("⚠️ Athena de iPhone é só pra iOS abaixo do 27. "
+                "Confere tua versão em Ajustes > Geral > Sobre: "
+                "se for 27 ou acima, dá ban. 👊")
+    if "reset" in low or "vinculad" in low:
+        return ("Reset de key Athena Android é proibido por "
+                "segurança: 1 key fica vinculada ao aparelho onde "
+                "ativou e não libera pra outro. 👊")
+    if "compativel" in low or "incompativel" in low:
+        return ("O Athena Android não é compatível com todos os "
+                "aparelhos, pode não funcionar em alguns celulares. "
+                "Manda o modelo do teu aparelho aqui que a gente vê. 👊")
     if "tela preta" in low or "black screen" in low:
         return ("Pra tela preta no Athena: apaga o jogo e instala de novo "
                 "pelo Athena Launcher. Antes confere: Oxide original "
                 "apagado, opções de desenvolvedor desligadas, root "
                 "temporário desligado e 3–4 GB livres no celular. Cola a "
                 "key no launcher, aperta Download & Install e não fecha "
-                "até terminar. 👊")
+                "até terminar. Se continuar, é problema conhecido da "
+                "versão 1.3 e o desenvolvedor está corrigindo. 👊")
     if any(k in low for k in ("nao baixa", "nao carrega", "nao instala",
                               "menu nao aparece", "menu nao abre",
                               "nao abre", "nao entra")):
