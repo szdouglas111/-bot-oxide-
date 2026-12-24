@@ -15,6 +15,7 @@ import io
 import logging
 import re
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 
 import requests
@@ -1150,6 +1151,109 @@ anunciomagic_cmd = _announcement_cmd("magic", "MAGIC Android")
 
 _flood: dict[int, list[float]] = {}
 
+# Mensagens do grupo que a IA já respondeu: (chat_id, message_id) -> ts.
+# Evita resposta duplicada quando o cliente edita a mesma mensagem.
+_ai_answered_msgs: dict[tuple[int, int], float] = {}
+
+
+def _norm_text(text: str) -> str:
+    """Minúsculas sem acento, para casar gatilhos com/sem acentuação."""
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+# Pedidos de suporte/venda que acordam a IA no grupo mesmo sem "?".
+_GROUP_STRONG_KEYWORDS = (
+    "tela preta", "nao baixa", "nao carrega", "nao instala",
+    "nao abre", "nao entra", "nao funciona", "nao consigo",
+    "menu nao aparece", "menu nao abre", "sem menu", "deu erro",
+    "erro", "problema", "travou", "travando", "ajuda", "suporte",
+    "como compro", "como compra", "como faco", "como resolve",
+    "como resolver", "comprar", "compra", "quanto custa",
+    "quanto e", "preco", "valor", "pix", "pagamento", "pagar",
+    "estoque", "tem key", "tem chave", "key", "chave", "root",
+    "bootloader", "kernel", "certificado", "gbox", "esign",
+    "atualiza", "update", "ban", "unban", "sumiu", "incompativel",
+    "indica", "desconto", "referral", "discount", "buy", "price",
+    "how much", "payment", "help", "precio", "black screen",
+    "pantalla negra", "no descarga", "no instala", "no abre",
+)
+_GROUP_PRODUCT_WORDS = (
+    "athena", "aqua", "ultima", "oxide", "mod", "launcher",
+    "iphone", "ios", "android", "gmail", "conta",
+)
+_GROUP_QUESTION_WORDS = (
+    "como", "qual", "quais", "onde", "quando", "porque", "por que",
+    "funciona", "serve", "precisa", "consigo", "posso", "tem",
+    "baixar", "instalar", "abrir", "resolver", "ativar", "usar",
+)
+
+
+def group_ai_should_respond(text: str, mentioned: bool = False,
+                            replied: bool = False,
+                            owner_calls: bool = False) -> bool:
+    """True se a mensagem do grupo deve acordar a IA de atendimento.
+
+    Pergunta casual sem relação com a loja ("alguém online?") não
+    dispara; suporte/venda ("tela preta no Athena?") dispara mesmo
+    sem menção. Menção, resposta ao bot e o dono chamando sempre.
+    """
+    if mentioned or replied or owner_calls:
+        return True
+    low = _norm_text(text)
+    for k in _GROUP_STRONG_KEYWORDS:
+        if " " in k:
+            if k in low:
+                return True
+        elif re.search(rf"\b{re.escape(k)}s?\b", low):
+            return True
+    has_product = any(
+        re.search(rf"\b{re.escape(w)}\b", low)
+        for w in _GROUP_PRODUCT_WORDS)
+    if not has_product:
+        return False
+    if "?" in (text or ""):
+        return True
+    return any(
+        re.search(rf"\b{re.escape(w)}\b", low)
+        for w in _GROUP_QUESTION_WORDS)
+
+
+def _group_support_fallback(text: str) -> str | None:
+    """Resposta reserva se a IA falhar/limitar numa pergunta de suporte.
+
+    Sem isso, uma falha da IA deixava o cliente do grupo sem resposta.
+    """
+    low = _norm_text(text)
+    if "tela preta" in low or "black screen" in low:
+        return ("Pra tela preta no Athena: apaga o jogo e instala de novo "
+                "pelo Athena Launcher. Antes confere: Oxide original "
+                "apagado, opções de desenvolvedor desligadas, root "
+                "temporário desligado e 3–4 GB livres no celular. Cola a "
+                "key no launcher, aperta Download & Install e não fecha "
+                "até terminar. 👊")
+    if any(k in low for k in ("nao baixa", "nao carrega", "nao instala",
+                              "menu nao aparece", "menu nao abre",
+                              "nao abre", "nao entra")):
+        return ("Confere na ordem: apaga o Oxide original por completo, "
+                "desliga opções de desenvolvedor e root temporário, deixa "
+                "3–4 GB livres, cola a key no Athena Launcher, aperta "
+                "Update/Download & Install no menu e permite o launcher "
+                "instalar, sem fechar até terminar. Se continuar, manda "
+                "um print do erro aqui que a gente vê. 👊")
+    if any(k in low for k in ("erro", "problema", "nao funciona",
+                              "nao consigo", "travou", "ajuda",
+                              "suporte")):
+        return ("Manda um print do erro que aparece na tela, com o nome "
+                "do mod (Athena Android, AQUA root ou iPhone), que a "
+                "gente te passa o passo certo. 👊")
+    return None
+
+
+def _mark_ai_answered(msg) -> None:
+    if msg is not None and msg.chat.type != "private":
+        _ai_answered_msgs[(msg.chat_id, msg.message_id)] = time.time()
+
 
 async def welcome(update: Update,
                   context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1422,12 +1526,22 @@ async def desensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
-    msg = update.message
+    # Mensagem editada chega como edited_message, não como message:
+    # sem isto, pergunta editada no grupo (ex.: cliente corrige/acrescenta
+    # o "?") nunca acordava a IA.
+    msg = update.message or update.edited_message
     if msg and msg.chat.type != "private":
         daily_post.remember_group(msg.chat_id)
     text_in = (msg.text or msg.caption or "") if msg else ""
     if not msg:
         return
+    if msg.chat.type != "private":
+        now_ts = time.time()
+        for old_key in [k for k, ts in _ai_answered_msgs.items()
+                        if now_ts - ts > 3600]:
+            _ai_answered_msgs.pop(old_key, None)
+        if (msg.chat_id, msg.message_id) in _ai_answered_msgs:
+            return  # já respondida; edição não gera resposta duplicada
     # Admin no privado manda pacote de até 10 prints (álbum) com legenda
     # /ensinar numa das fotos = aprende de todas, sem enviar uma por uma.
     if (msg.chat.type == "private" and update.effective_user
@@ -1514,7 +1628,7 @@ async def ai_reply(update: Update,
         return
     if text_in.startswith("/"):
         return
-    if msg.text and await _app_text_step(update, context):
+    if msg.text and update.message and await _app_text_step(update, context):
         return
     # Admin no privado mandando vídeo/arquivo = salvar pra entrega, não IA.
     if (msg.chat.type == "private" and update.effective_user
@@ -1538,6 +1652,7 @@ async def ai_reply(update: Update,
                 is_admin(update.effective_user.id))
             if text:
                 await msg.reply_text(text.replace("*", ""))
+                _mark_ai_answered(msg)
                 return
         except Exception:
             log.exception("Falha visão foto")
@@ -1561,6 +1676,7 @@ async def ai_reply(update: Update,
                     is_admin(update.effective_user.id))
                 if text:
                     await msg.reply_text(text.replace("*", ""))
+                    _mark_ai_answered(msg)
                     return
             if getattr(msg.video, "thumbnail", None):
                 f = await context.bot.get_file(msg.video.thumbnail.file_id)
@@ -1572,6 +1688,7 @@ async def ai_reply(update: Update,
                     is_admin(update.effective_user.id))
                 if text:
                     await msg.reply_text(text.replace("*", ""))
+                    _mark_ai_answered(msg)
                     return
         except Exception:
             log.exception("Falha visão vídeo")
@@ -1619,32 +1736,31 @@ async def ai_reply(update: Update,
         replied = bool(msg.reply_to_message
                        and msg.reply_to_message.from_user
                        and msg.reply_to_message.from_user.id == me.id)
-        is_question = "?" in text_in
         low = text_in.lower()
-        keywords = (
-            "comprar", "compra", "key", "chave", "preço", "preco", "valor",
-            "quanto custa", "pix", "pagamento", "pagar", "ajuda", "erro",
-            "não funciona", "nao funciona", "como funciona", "root",
-            "atualiza", "update", "ban", "suporte", "buy", "price",
-            "how much", "payment", "help", "precio", "comprar key",
-            "indica", "desconto", "referral", "discount", "kernel", "sumiu",
-            "travou", "ficou", "fiko", "instalei", "estalei", "não consigo",
-            "nao consigo", "problema", "ajuda", "unban", "foi não", "não foi",
-            "o meu", "meu foi", "incompatível", "incompativel",
-        )
-        has_keyword = any(k in low for k in keywords)
         # Dono chamando o bot direto ("bot, ...") também acorda a IA;
         # conversa casual do dono sem chamar não gera resposta (sem spam).
         owner_calls = is_admin(update.effective_user.id) and bool(
             re.match(r"\s*(bot|ia|atendente)[,!: ]", low))
-        if not (mentioned or replied or is_question or has_keyword
-                or owner_calls):
+        if is_admin(update.effective_user.id) and not (
+                mentioned or replied or owner_calls
+                or "?" in text_in):
+            # Anúncio/tabela/aviso do dono no grupo não é pergunta de
+            # cliente: IA não comenta por conta própria.
+            return
+        if not group_ai_should_respond(text_in, mentioned, replied,
+                                       owner_calls):
             return
     text = await asyncio.to_thread(
         ai_chat.answer, update.effective_user.id, text_in,
         is_admin(update.effective_user.id))
+    if not text and msg.chat.type != "private" and not is_admin(
+            update.effective_user.id):
+        # IA falhou/limitou: cliente de suporte no grupo não fica sem
+        # resposta (solução reserva conhecida ou pedido de print).
+        text = _group_support_fallback(text_in)
     if text:
         await msg.reply_text(text.replace("*", ""))
+        _mark_ai_answered(msg)
         # Resposta de auto-ban promete "os 2 arquivos logo abaixo":
         # envia Zygisk-Next + spoofer salvos pelo admin, se existirem.
         joined = (text_in + " " + text).lower()
@@ -1727,7 +1843,10 @@ def main() -> None:
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
-        (filters.TEXT | filters.CAPTION | filters.PHOTO | filters.VIDEO) & ~filters.COMMAND, ai_reply))
+        (filters.TEXT | filters.CAPTION | filters.PHOTO | filters.VIDEO)
+        & ~filters.COMMAND
+        & (filters.UpdateType.MESSAGE | filters.UpdateType.EDITED_MESSAGE),
+        ai_reply))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
