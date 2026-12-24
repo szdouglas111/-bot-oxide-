@@ -216,6 +216,18 @@ def deliver_key(order: dict) -> None:
                               "ainda não tem o certificado, ele está no "
                               "menu 🍎 iPhone / iOS do bot. Suporte no "
                               "grupo oficial: https://t.me/outimooxidechets")
+    if plan.get("android_sem_root"):
+        delivery_text += (
+            "\n\n🤖 ATHENA Android (SEM ROOT) — como usar:\n"
+            "1. Instale o app Athena Launcher.\n"
+            "2. Desligue as opções de desenvolvedor do celular "
+            "(Configurações > Opções do desenvolvedor > desligar).\n"
+            "3. Se der erro de instalação ou o menu não aparecer, "
+            "apague o Oxide original: o jogo baixa pelo próprio "
+            "Athena Launcher.\n"
+            "4. Abra o Athena, cole a key acima e toque em iniciar "
+            "para entrar no jogo.\n"
+            "Suporte no grupo oficial: https://t.me/outimooxidechets")
     if bonuses:
         # Bônus vai junto na mesma entrega (inclusive revendedor, que só
         # pula arquivos/comprovante). Dentro de crases p/ copiar fácil e
@@ -250,8 +262,11 @@ def deliver_key(order: dict) -> None:
             post_receipt(order)
         except Exception:
             log.exception("Falha ao postar comprovante %s", order["order_id"])
-        if not order["plan_id"].startswith("gmail") and not plan.get("ios"):
-            # Apps/vídeo de root Android NÃO vão para compra iPhone.
+        if (not order["plan_id"].startswith("gmail")
+                and not plan.get("ios")
+                and not plan.get("android_sem_root")):
+            # Apps/vídeo de root Android NÃO vão para compra iPhone
+            # nem para o Athena Android sem root.
             try:
                 send_delivery_files(order["telegram_id"])
             except Exception:
