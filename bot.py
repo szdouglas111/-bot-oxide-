@@ -2129,9 +2129,6 @@ def main() -> None:
     app.add_error_handler(_on_error)
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
-    async def _on_error(update, context):
-        log.exception("Erro no bot", exc_info=context.error)
-    app.add_error_handler(_on_error)
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
     app.run_polling(bootstrap_retries=10)
 
