@@ -30,6 +30,8 @@ import ai_chat
 import daily_post
 import delivery_files
 import keys_store
+import multipanel_api
+import multipanel_integration
 import receipts
 import orders_store
 import owner_manual
@@ -775,7 +777,11 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 + ", ou outro plano no /start.")
             return
 
-    if keys_store.count_available(plan.get("stock_plan", plan_id)) < plan.get("qty", 1):
+    if (keys_store.count_available(plan.get("stock_plan", plan_id))
+            < plan.get("qty", 1)
+            and not await asyncio.to_thread(
+                multipanel_integration.api_can_sell,
+                plan_id, plan.get("qty", 1))):
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
@@ -1735,6 +1741,39 @@ async def desensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.message.reply_text("Não achei esse ensinamento. Vê a lista no /ensinamentos."); return
     await update.message.reply_text(f"🗑️ Tirei este ensinamento:\n{removed[:300]}")
 
+async def multipanel_cmd(update: Update,
+                         context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/multipanel: saldo + produtos/product_ids. So Douglas, so privado.
+    Nao mostra a chave da API; venda automatica segue desligada ate
+    MULTIPANEL_API_ENABLED=1 + MULTIPANEL_PRODUCT_MAP no Render."""
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Ve no privado do bot, Douglas, pra ninguem ver saldo/preco.")
+        return
+    if not multipanel_api.api_key_configured():
+        await update.message.reply_text(
+            "⚠️ MULTIPANEL_API_KEY nao esta no Render (Environment). "
+            "Sem ela nao consigo ler saldo/produtos.")
+        return
+    await update.message.reply_text("🌐 Consultando o MultiPanel...")
+    try:
+        chunks = await asyncio.to_thread(
+            multipanel_integration.fetch_report)
+    except multipanel_api.MultiPanelError as exc:
+        await update.message.reply_text(
+            f"⚠️ MultiPanel nao respondeu: {exc.code} {exc.message}".strip())
+        return
+    except Exception:
+        log.exception("Falha no /multipanel")
+        await update.message.reply_text(
+            "⚠️ Deu erro consultando o MultiPanel. Tenta de novo.")
+        return
+    for chunk in chunks:
+        await update.message.reply_text(chunk)
+
+
 async def manual_dono_cmd(update: Update,
                           context: ContextTypes.DEFAULT_TYPE) -> None:
     """Manual do dono (/manual, /ajudadono): só Douglas, só no privado."""
@@ -2119,6 +2158,7 @@ def main() -> None:
     app.add_handler(CommandHandler("manual", manual_dono_cmd))
     app.add_handler(CommandHandler("ajudadono", manual_dono_cmd))
     app.add_handler(CommandHandler("estoque", stock_cmd))
+    app.add_handler(CommandHandler("multipanel", multipanel_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
     app.add_handler(CommandHandler("addlote", addlote_cmd))
