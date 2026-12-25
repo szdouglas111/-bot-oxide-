@@ -31,6 +31,7 @@ import delivery_files
 import keys_store
 import receipts
 import orders_store
+import owner_manual
 import referrals
 import resellers
 import reseller_applications
@@ -1682,6 +1683,18 @@ async def desensinar_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await update.message.reply_text("Não achei esse ensinamento. Vê a lista no /ensinamentos."); return
     await update.message.reply_text(f"🗑️ Tirei este ensinamento:\n{removed[:300]}")
 
+async def manual_dono_cmd(update: Update,
+                          context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Manual do dono (/manual, /ajudadono): só Douglas, só no privado."""
+    msg = update.message
+    if not msg or not update.effective_user:
+        return
+    text = owner_manual.owner_manual_command(
+        is_admin(update.effective_user.id), msg.chat.type)
+    if text:
+        await msg.reply_text(text)
+
+
 async def ai_reply(update: Update,
                    context: ContextTypes.DEFAULT_TYPE) -> None:
     """IA de atendimento: responde no privado e perguntas no grupo."""
@@ -1813,6 +1826,17 @@ async def ai_reply(update: Update,
         return
     if text_in.startswith("/"):
         return
+    # Manual do dono: Douglas perguntando como faz algo no bot
+    # ("como adiciono o Athena?", "esqueci o comando") recebe o passo
+    # a passo determinístico. Só o dono; no grupo, só o aviso pra
+    # chamar no privado (comando admin não se expõe). Cliente: None.
+    if msg.text and update.effective_user:
+        manual = owner_manual.owner_manual_reply(
+            text_in, is_admin(update.effective_user.id), msg.chat.type)
+        if manual:
+            await msg.reply_text(manual)
+            _mark_ai_answered(msg)
+            return
     if msg.text and update.message and await _app_text_step(update, context):
         return
     # Admin no privado mandando vídeo/arquivo = salvar pra entrega, não IA.
@@ -2002,6 +2026,8 @@ def main() -> None:
     app.add_handler(CommandHandler("ajuda", help_cmd))
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("meuspedidos", my_orders))
+    app.add_handler(CommandHandler("manual", manual_dono_cmd))
+    app.add_handler(CommandHandler("ajudadono", manual_dono_cmd))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
