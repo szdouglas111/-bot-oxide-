@@ -1,22 +1,48 @@
 """Roda o bot do Telegram e o webhook do Mercado Pago juntos.
 
-No Render só temos um serviço, então o Flask do webhook roda numa
-thread e o bot em polling roda no processo principal. Assim o bot
-responde /start e o webhook entrega a key quando o Pix é aprovado.
+No Render só temos um serviço, então este processo roda o Flask do
+webhook numa thread e supervisiona o bot (polling) num SUBPROCESSO.
 
-Resiliência (2026-12-25): se o polling cair (conflito de instância
-durante deploy, erro de rede, token), o processo NÃO morre junto —
-senão a thread daemon do Flask morre também, /health vira 502 e o
-webhook de pagamento para. Em vez disso, espera e tenta o polling
-de novo, mantendo health/webhook no ar.
+Por que subprocesso (2026-12-25): a versão anterior chamava
+bot.main() em loop no mesmo processo. O run_polling() do
+python-telegram-bot fecha o event loop ao sair (close_loop=True) e
+ele continua sendo o loop "atual"; a 2ª tentativa morria na hora
+com RuntimeError: Event loop is closed — para sempre. Resultado:
+Flask/health de pé (200) com o polling morto e o bot sem responder
+nem /estoque. Subprocesso novo a cada restart = event loop novo.
+
+Resiliência:
+- Se o subprocesso do bot cair (conflito de instância no deploy,
+  rede, crash), ele é reiniciado com backoff sem derrubar o
+  webhook/health (senão o pagamento para junto).
+- Watchdog: o bot grava um heartbeat (arquivo) a cada ~30s enquanto
+  o polling está rodando. Se o heartbeat ficar velho demais com o
+  subprocesso vivo (polling travado), o supervisor mata e reinicia.
+- /health (webhook.py) lê o mesmo heartbeat e só responde ok com o
+  polling vivo de verdade.
 """
 import logging
+import os
+import signal
+import subprocess
+import sys
 import threading
 import time
 
 logging.basicConfig(level=logging.INFO,
                     format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 log = logging.getLogger("oultimooxide-main")
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+HEARTBEAT_FILE = os.environ.get(
+    "BOT_HEARTBEAT_FILE", "/tmp/oultimooxide_bot_heartbeat")
+# Sem heartbeat novo por mais que isso (com o filho vivo) = travado.
+HEARTBEAT_STALE_S = 150
+# Tempo pro filho subir e gravar o 1º heartbeat antes do watchdog cobrar.
+STARTUP_GRACE_S = 240
+
+_child = None
+_stopping = False
 
 
 def run_webhook():
@@ -26,24 +52,87 @@ def run_webhook():
     app.run(host=WEBHOOK_HOST, port=WEBHOOK_PORT, threaded=True)
 
 
-def run_bot_forever():
-    import bot
-    delay = 5
-    while True:
+def _heartbeat_age():
+    try:
+        return time.time() - os.path.getmtime(HEARTBEAT_FILE)
+    except OSError:
+        return None
+
+
+def _terminate_child():
+    global _child
+    if _child is not None and _child.poll() is None:
+        _child.terminate()
         try:
-            bot.main()
-            log.warning("Polling do bot encerrou sem erro; "
-                        "reiniciando em %ss", delay)
-        except SystemExit:
-            raise
-        except BaseException:
-            log.exception("Polling do bot caiu; reiniciando em %ss "
-                          "(webhook/health continuam no ar)", delay)
-        time.sleep(delay)
-        delay = min(delay * 2, 120)
+            _child.wait(timeout=15)
+        except subprocess.TimeoutExpired:
+            _child.kill()
+            _child.wait(timeout=10)
+
+
+def _on_signal(signum, _frame):
+    global _stopping
+    log.info("Sinal %s recebido; encerrando bot e processo.", signum)
+    _stopping = True
+    _terminate_child()
+    raise SystemExit(0)
+
+
+def supervise_bot():
+    """Mantém `python bot.py` vivo, reiniciando com backoff."""
+    global _child
+    delay = 5
+    env = dict(os.environ)
+    env["BOT_HEARTBEAT_FILE"] = HEARTBEAT_FILE
+    while not _stopping:
+        # Heartbeat velho de uma vida anterior não pode fingir que
+        # esta nova está viva.
+        try:
+            os.remove(HEARTBEAT_FILE)
+        except OSError:
+            pass
+        started = time.time()
+        _child = subprocess.Popen(
+            [sys.executable, "-u", os.path.join(BASE_DIR, "bot.py")],
+            cwd=BASE_DIR, env=env)
+        log.info("Bot (polling) iniciado, pid %s.", _child.pid)
+        killed_by_watchdog = False
+        while _child.poll() is None:
+            if _stopping:
+                break
+            time.sleep(5)
+            age = _heartbeat_age()
+            uptime = time.time() - started
+            if uptime > STARTUP_GRACE_S and (age is None
+                                              or age > HEARTBEAT_STALE_S):
+                log.error(
+                    "Watchdog: heartbeat %s (uptime %.0fs); polling "
+                    "travado/morto com processo vivo. Reiniciando o bot.",
+                    "ausente" if age is None else f"de {age:.0f}s atrás",
+                    uptime)
+                killed_by_watchdog = True
+                _terminate_child()
+                break
+        rc = _child.poll()
+        uptime = time.time() - started
+        if _stopping:
+            break
+        if uptime > 180 and not killed_by_watchdog:
+            delay = 5  # rodou bem por um tempo: backoff recomeça
+        log.warning(
+            "Bot encerrou (rc=%s, uptime %.0fs); reiniciando em %ss "
+            "(webhook/health continuam no ar).", rc, uptime, delay)
+        # Espera interrompível pelo sinal de parada.
+        for _ in range(delay):
+            if _stopping:
+                break
+            time.sleep(1)
+        delay = min(delay * 2, 60)
 
 
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _on_signal)
+    signal.signal(signal.SIGINT, _on_signal)
     t = threading.Thread(target=run_webhook, daemon=True)
     t.start()
-    run_bot_forever()
+    supervise_bot()
