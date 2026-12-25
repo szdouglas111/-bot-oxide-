@@ -543,6 +543,8 @@ def build_receipt_png(plan_label: str, price: float, order_id: str,
     card = [80, 656, W - 80, 1128]
     d.rounded_rectangle(card, radius=36, fill=CARD, outline=CARD_LINE,
                         width=3)
+    # A fonte embutida (subset) não tem travessão: vira hífen.
+    plan_label = plan_label.replace("—", "-").replace("–", "-")
     rows = [
         ("PLANO", plan_label),
         ("VALOR", f"R$ {price:.2f}".replace(".", ",") + "  ·  Pix"),
