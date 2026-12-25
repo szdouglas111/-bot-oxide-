@@ -13,6 +13,7 @@ para o Mercado Pago conseguir chamar. Em produção, use HTTPS e um
 servidor sempre ligado (VPS, Render, Railway etc.) — não basta
 rodar no celular ou no computador de casa sem expor a porta.
 """
+import json
 import logging
 import os
 import time
@@ -511,21 +512,32 @@ def health():
     except OSError:
         age = None
     polling_ok = age is not None and age <= _HEARTBEAT_MAX_AGE_S
+    supervisor = None
+    try:
+        with open(os.environ.get(
+                "BOT_STATUS_FILE",
+                "/tmp/oultimooxide_bot_status.json")) as f:
+            supervisor = json.load(f)
+    except (OSError, ValueError):
+        pass
     if polling_ok:
         return jsonify({"ok": True, "bot": "oultimooxide",
                         "polling": True,
-                        "heartbeat_age_s": round(age)}), 200
+                        "heartbeat_age_s": round(age),
+                        "supervisor": supervisor}), 200
     if time.time() - _STARTED_AT < _STARTUP_GRACE_S:
         # Subindo ainda (deploy): não derruba a instância nova antes
         # do primeiro heartbeat, mas também não finge polling vivo.
         return jsonify({"ok": True, "bot": "oultimooxide",
                         "polling": "starting",
                         "heartbeat_age_s": None if age is None
-                        else round(age)}), 200
+                        else round(age),
+                        "supervisor": supervisor}), 200
     return jsonify({"ok": False, "bot": "oultimooxide",
                     "polling": False,
                     "heartbeat_age_s": None if age is None
-                    else round(age)}), 503
+                    else round(age),
+                    "supervisor": supervisor}), 503
 
 
 if __name__ == "__main__":
