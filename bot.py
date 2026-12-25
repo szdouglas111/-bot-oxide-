@@ -945,7 +945,7 @@ def _extract_key_from_supplier_text(text):
     return None, bonus, validity, "sem_key"
 
 
-async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+async def _addkey_cmd_inner(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
         return
@@ -1048,6 +1048,33 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     else:
         await update.message.reply_text(
             "Não consegui adicionar (key vazia ou já estava no estoque).")
+
+
+async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Wrapper do /addkey: aceita plano e key separados por espaço OU
+    quebra de linha (ex.: "/addkey aa1" e a key na linha de baixo) e
+    SEMPRE responde ao dono — sucesso, erro ou uso. Nunca silêncio."""
+    try:
+        raw = (update.message.text or "") if update.message else ""
+        # Reconstroi args do texto cru: quebra de linha/tab viram espaço,
+        # então "/addkey aa1\nKEY" e "/addkey\naa1 KEY" funcionam igual.
+        tokens = raw.split()
+        if tokens and tokens[0].lower().startswith("/addkey"):
+            context.args = tokens[1:]
+        await _addkey_cmd_inner(update, context)
+    except Exception:
+        log.exception("Erro no /addkey")
+        try:
+            if update.message and update.effective_user and \
+                    is_admin(update.effective_user.id):
+                await update.message.reply_text(
+                    "⚠️ Deu um erro aqui ao adicionar, Douglas — não "
+                    "confirma que entrou. Manda /estoque pra conferir; "
+                    "se não entrou, manda de novo assim, tudo na mesma "
+                    "mensagem (pode ser com a key na linha de baixo):\n"
+                    "/addkey aa1 SUA-KEY")
+        except Exception:
+            log.exception("Falha ao avisar erro do /addkey")
 
 
 async def delivery_file_cmd(update: Update,
@@ -1989,6 +2016,22 @@ async def ai_reply(update: Update,
                             "Não consegui enviar arquivo do spoofer")
 
 
+async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Erro em handler: loga e, se foi o dono, avisa (nunca silêncio)."""
+    log.exception("Erro não tratado", exc_info=context.error)
+    try:
+        msg = getattr(update, "message", None) or getattr(
+            update, "edited_message", None)
+        user = getattr(update, "effective_user", None)
+        if msg and user and is_admin(user.id):
+            await msg.reply_text(
+                "⚠️ Deu um erro aqui, Douglas. Confere com /estoque se "
+                "o que tu mandou entrou; se não entrou, manda de novo "
+                "que eu tento outra vez. 👊")
+    except Exception:
+        log.exception("Falha no aviso de erro ao dono")
+
+
 def main() -> None:
     missing = validate_config()
     if missing:
@@ -2060,6 +2103,7 @@ def main() -> None:
         ai_reply))
     app.add_handler(MessageHandler(
         filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
+    app.add_error_handler(_on_error)
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
     async def _on_error(update, context):
