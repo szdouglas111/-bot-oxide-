@@ -375,33 +375,60 @@ def post_receipt(order: dict) -> None:
             f"Pedido: {order['order_id']}\n"
             "✅ Pagamento confirmado e key entregue automaticamente.")
     # 1) Tenta a imagem profissional.
+    # ATENÇÃO: legenda SEM parse_mode. Com Markdown, o "_" de
+    # oultimooxide_bot abre um itálico que nunca fecha e o Telegram
+    # rejeita o sendPhoto inteiro (400 can't parse entities) — era
+    # por isso que a imagem falhava em TODA venda (2026-12-25).
+    # Sem parse_mode o link continua clicável (detecção automática).
+    image_error = None
     try:
         png = receipt_image.build_receipt_png(
             plan_label, float(order["price"]), order["order_id"])
-        data = {"chat_id": dest["chat_id"],
-                "caption": ("✅ *Venda confirmada* — pagamento aprovado "
-                            "e entrega automática.\n"
-                            "Compre pelo bot oficial: "
-                            "https://t.me/oultimooxide_bot"),
-                "parse_mode": "Markdown"}
-        if dest.get("message_thread_id"):
-            data["message_thread_id"] = dest["message_thread_id"]
-        resp = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto",
-            data=data,
-            files={"photo": ("comprovante.png", png, "image/png")},
-            timeout=60)
-        resp.raise_for_status()
-        return
-    except Exception:
-        log.exception("Falha no comprovante em imagem %s; usando texto",
+    except Exception as exc:
+        png = None
+        image_error = f"gerar imagem: {exc!r}"
+        log.exception("Falha ao gerar comprovante em imagem %s",
                       order["order_id"])
+    if png:
+        caption = ("✅ Venda confirmada — pagamento aprovado "
+                   "e entrega automática.\n"
+                   "Compre pelo bot oficial: "
+                   "https://t.me/oultimooxide_bot")
+        # 1a) com legenda; 1b) se o Telegram recusar, foto sem legenda.
+        # Só depois disso cai para o comprovante de texto.
+        for attempt_caption in (caption, None):
+            data = {"chat_id": dest["chat_id"]}
+            if attempt_caption:
+                data["caption"] = attempt_caption
+            if dest.get("message_thread_id"):
+                data["message_thread_id"] = dest["message_thread_id"]
+            try:
+                resp = requests.post(
+                    f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendPhoto",
+                    data=data,
+                    files={"photo": ("comprovante.png", png, "image/png")},
+                    timeout=60)
+                if resp.status_code == 200:
+                    return
+                image_error = (f"sendPhoto HTTP {resp.status_code}: "
+                               f"{resp.text[:300]}")
+                log.error("Comprovante imagem recusado %s: %s",
+                          order["order_id"], image_error)
+            except Exception as exc:
+                image_error = f"sendPhoto: {exc!r}"
+                log.exception("Falha no sendPhoto do comprovante %s",
+                              order["order_id"])
+    if image_error:
+        log.error("Comprovante em imagem falhou %s; usando texto. Motivo: %s",
+                  order["order_id"], image_error)
         if ADMIN_TELEGRAM_ID:
             try:
                 send_telegram_message(int(ADMIN_TELEGRAM_ID),
                     "⚠️ Comprovante em imagem falhou na venda "
                     f"{order['order_id']}; postei o comprovante de "
-                    "texto no lugar.")
+                    "texto no lugar. Motivo: "
+                    + "".join(c for c in image_error[:200]
+                              if c not in "*_`["))
             except Exception:
                 log.exception("Falha ao avisar admin da imagem do comprovante")
     # 2) Fallback: comprovante de texto (o de sempre).
