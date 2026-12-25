@@ -219,6 +219,11 @@ def deliver_key(order: dict) -> None:
                               "(confira em Ajustes > Geral > Sobre); "
                               "iOS 27 ou acima dá ban. Suporte no "
                               "grupo oficial: https://t.me/outimooxidechets")
+    if plan.get("ios") and order["plan_id"].startswith("athena"):
+        delivery_text += ("\nRelato de 25/12: cliente jogando "
+                          "Athena iOS desde a manhã sem ban até "
+                          "aquele momento. É só um relato, não "
+                          "garantia: continue só em iOS abaixo de 27.")
     if plan.get("android_sem_root"):
         delivery_text += (
             "\n\n🤖 ATHENA Android (SEM ROOT) — como usar:\n"
@@ -253,6 +258,16 @@ def deliver_key(order: dict) -> None:
             "Launcher, aperte Update no menu e permita a instalação.\n"
             "• App não instalou: Oxide antigo ainda no celular ou "
             "espaço livre insuficiente.\n"
+            "• Installation cancelled by user: desligue o "
+            "modo/opções de desenvolvedor, a depuração USB e o "
+            "root temporário, apague o Oxide original por completo "
+            "e tente de novo.\n"
+            "• Tomou ban? Só depois do ban: no Athena, Sistema > "
+            "Segurança & HWID > \"HWID Sıfırla (Yeniden Başlat)\" "
+            "/ \"Cihaz Kilidini Aç\", resete o HWID e reinicie; "
+            "depois entre com conta NOVA. Não resete o HWID em "
+            "conta funcionando, porque a troca pode dar ban. "
+            "Não é reset de key e não garante desban.\n"
             "• Outro erro: confira o Oxide original apagado e o espaço "
             "livre, reinicie o celular e tente de novo. Se continuar, "
             "mande print do erro + sua key pro suporte.\n"
