@@ -22,7 +22,7 @@ def _norm(text: str) -> str:
 _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" aqui no privado que eu te ensino. Atalhos:
 
 📦 Ver estoque: /estoque
-🌐 MultiPanel (saldo e produtos): /multipanel
+🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado): /multipanel
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
 🤖 Athena Android sem root: /addkey aa1 SUA-KEY (aa7 = 7 dias, aa30 = 30 dias)
