@@ -850,33 +850,57 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 # ---------------- Admin (só o Douglas) ----------------
 
+def _format_stock(counts, bonus_counts, used):
+    """Estoque curto pro Douglas bater o olho (pedido 2026-12-25):
+    categoria + 🟢 tem / 🔴 zerado + nome curto: quantidade."""
+    def line(plan_id, name=None):
+        n = counts.get(plan_id, 0)
+        bonus = bonus_counts.get(plan_id, 0)
+        note = f" ({bonus} c/ bônus)" if bonus else ""
+        return f"{'🟢' if n else '🔴'} {name or plan_id}: {n}{note}"
+
+    groups = [
+        ("🤖 AQUA Android (root)",
+         [("teste", None), ("24h", None), ("7d", None),
+          ("15d", None), ("30d", None)]),
+        ("🤖 ATHENA Android (sem root)",
+         [("athenaandroid1", "aa1"), ("athenaandroid7", "aa7"),
+          ("athenaandroid30", "aa30")]),
+        ("🍎 iPhone",
+         [("athena1", None), ("athena7", None), ("athena30", None),
+          ("ultima1", None), ("ultima7", None), ("ultima30", None),
+          ("certificado", None)]),
+    ]
+    lines = ["📦 ESTOQUE", "🟢 tem · 🔴 zerado"]
+    shown = {"gmail", "gmail10"}
+    for title, items in groups:
+        lines += ["", title]
+        for plan_id, name in items:
+            shown.add(plan_id)
+            lines.append(line(plan_id, name))
+    # Plano novo que entrar no PLANS não some da tela.
+    extra = [pid for pid in PLANS if pid not in shown]
+    if extra:
+        lines += ["", "📦 Outros"]
+        lines += [line(pid, PLAN_DISPLAY_NAMES.get(pid)) for pid in extra]
+    gmail_n = counts.get("gmail", 0)
+    lines += ["", "📧 Gmail",
+              line("gmail"),
+              f"{'🟢' if gmail_n >= 10 else '🔴'} lote de 10: "
+              f"{gmail_n // 10} lote(s)",
+              "", f"✅ Já entregues: {used}",
+              "Adicionar: /addkey PLANO KEY"]
+    return "\n".join(lines)
+
+
 async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("Comando restrito ao administrador.")
         return
-    counts = keys_store.count_by_plan()
-    bonus_counts = keys_store.count_bonus_by_plan()
-    lines = ["📦 Estoque de keys por plano"]
-    for plan_id, plan in PLANS.items():
-        if plan_id == "gmail10":
-            # O lote não tem estoque separado: ele tira 10 do estoque gmail.
-            lines.append(
-                f"• gmail10 (Gmail lote 10): usa o estoque gmail "
-                f"({counts['gmail']} no total, dá pra {counts['gmail'] // 10} lote(s))")
-        else:
-            bonus_note = (f" ({bonus_counts[plan_id]} com Gmail bônus)"
-                          if bonus_counts.get(plan_id) else "")
-            display_id = PLAN_DISPLAY_NAMES.get(plan_id, plan_id)
-            lines.append(f"• {display_id} ({plan['label']}): "
-                         f"{counts[plan_id]}{bonus_note}")
-    lines.append(f"Já entregues: {keys_store.count_used()}")
-    lines.append("")
-    lines.append("Para adicionar key: /addkey PLANO SUA-KEY-AQUI")
-    lines.append("Exemplo: /addkey 7d SUA-KEY-AQUI")
-    lines.append("Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30 (Athena Android sem root), athena1/7/30, ultima1/7/30, certificado")
-    lines.append("Para adicionar vários Gmails de uma vez: /addlote e cole a lista")
-    lines.append("O lote de 10 sai do mesmo estoque gmail, não precisa adicionar separado.")
-    await update.message.reply_text("\n".join(lines))
+    await update.message.reply_text(_format_stock(
+        keys_store.count_by_plan(),
+        keys_store.count_bonus_by_plan(),
+        keys_store.count_used()))
 
 
 async def removerultima_cmd(update, context):
