@@ -1,4 +1,4 @@
-"""Integracao MultiPanel <-> bot O ULTIMO OXIDE (etapa 1, 2026-12-25).
+"""Integracao MultiPanel <-> bot O ULTIMO OXIDE (etapa 2, 2026-12-25).
 
 Onde entra no codigo vivo (repo szdouglas111/-bot-oxide-):
 - webhook.py deliver_key(order): ANTES do estoque manual
@@ -9,8 +9,9 @@ Onde entra no codigo vivo (repo szdouglas111/-bot-oxide-):
   60s de products/balance). Senao vale o bloqueio atual + alerta.
 - bot.py /multipanel (admin, privado): saldo + produtos com
   product_id/preco/estoque, para descobrir os IDs reais sem chutar.
-  A venda automatica continua DESLIGADA ate MULTIPANEL_API_ENABLED=1
-  e MULTIPANEL_PRODUCT_MAP mapear o plano no Render.
+  Venda automatica LIGADA por padrao (aprovado 2026-12-25) para os
+  planos do mapa padrao verificado em multipanel_api.py; emergencia:
+  MULTIPANEL_API_ENABLED=0 no Render volta ao estoque manual.
 
 Fluxo seguro:
 1. Pix aprovado (webhook) -> deliver_key.
