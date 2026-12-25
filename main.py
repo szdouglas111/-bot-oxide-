@@ -21,8 +21,10 @@ Resiliência:
 - /health (webhook.py) lê o mesmo heartbeat e só responde ok com o
   polling vivo de verdade.
 """
+import json
 import logging
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -43,6 +45,34 @@ STARTUP_GRACE_S = 240
 
 _child = None
 _stopping = False
+STATUS_FILE = os.environ.get(
+    "BOT_STATUS_FILE", "/tmp/oultimooxide_bot_status.json")
+_status = {"restarts": 0, "last_rc": None, "child_started_at": None,
+           "last_lines": []}
+_TOKEN_RE = re.compile(r"\d{6,}:[A-Za-z0-9_-]{20,}")
+
+
+def _write_status():
+    try:
+        with open(STATUS_FILE, "w") as f:
+            json.dump(_status, f)
+    except OSError:
+        pass
+
+
+def _pump_child_output(proc):
+    """Copia a saída do bot pros logs do Render e guarda as últimas
+    linhas (sem token) pro /health mostrar por que ele caiu."""
+    try:
+        for line in proc.stdout:
+            print(line, end="", flush=True)
+            clean = _TOKEN_RE.sub("***", line.rstrip())[-300:]
+            if clean:
+                _status["last_lines"] = (_status["last_lines"]
+                                         + [clean])[-8:]
+                _write_status()
+    except Exception:
+        pass
 
 
 def run_webhook():
@@ -94,7 +124,13 @@ def supervise_bot():
         started = time.time()
         _child = subprocess.Popen(
             [sys.executable, "-u", os.path.join(BASE_DIR, "bot.py")],
-            cwd=BASE_DIR, env=env)
+            cwd=BASE_DIR, env=env, stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT, text=True, bufsize=1)
+        threading.Thread(target=_pump_child_output, args=(_child,),
+                         daemon=True).start()
+        _status["child_started_at"] = int(started)
+        _status["restarts"] += 1
+        _write_status()
         log.info("Bot (polling) iniciado, pid %s.", _child.pid)
         killed_by_watchdog = False
         while _child.poll() is None:
@@ -114,6 +150,8 @@ def supervise_bot():
                 _terminate_child()
                 break
         rc = _child.poll()
+        _status["last_rc"] = rc
+        _write_status()
         uptime = time.time() - started
         if _stopping:
             break
