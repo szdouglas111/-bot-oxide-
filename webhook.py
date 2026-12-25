@@ -24,6 +24,7 @@ from flask import Flask, jsonify, request
 
 import delivery_files
 import keys_store
+import multipanel_integration
 import orders_store
 import receipt_image
 import receipts
@@ -167,7 +168,20 @@ def deliver_key(order: dict) -> None:
     stock_plan = plan.get("stock_plan", order["plan_id"])
     keys = []
     bonuses = []  # (gmail_bonus, validade) pareados com as keys entregues
-    for _ in range(qty):
+    # MultiPanel (etapa 1): so plano mapeado + API ligada, e so aqui,
+    # depois do Pix aprovado. Falha/sem saldo/pendente -> None e cai
+    # no estoque manual abaixo, com alerta privado pro Douglas.
+    def _alert_admin_multipanel(texto):
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID), texto)
+            except Exception:
+                log.exception("Falha avisar admin MultiPanel")
+    api_keys = multipanel_integration.try_api_keys(
+        dict(order, qty=qty), alert_admin=_alert_admin_multipanel)
+    if api_keys:
+        keys = list(api_keys)
+    for _ in range(qty if not keys else 0):
         entry = keys_store.pop_key_entry(
             order["order_id"], order["telegram_id"], stock_plan)
         if entry:
