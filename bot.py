@@ -156,7 +156,9 @@ IOS_MENU_TEXT = (
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
     "suporte no grupo oficial.\n\n"
     "⚠️ ATHENA iOS: só para iOS abaixo de 27 (confira em "
-    "Ajustes > Geral > Sobre); iOS 27+ dá ban.")
+    "Ajustes > Geral > Sobre); iOS 27+ dá ban. Relato de "
+    "25/12: cliente jogando desde a manhã sem ban — relato, "
+    "não garantia.")
 
 
 def welcome_text() -> str:
@@ -1179,7 +1181,9 @@ _GROUP_STRONG_KEYWORDS = (
     "bootloader", "kernel", "certificado", "gbox", "esign",
     "atualiza", "update", "ban", "unban", "sumiu", "incompativel",
     "reset", "resetar", "vinculada", "vinculado", "compativel",
-    "ios 27",
+    "ios 27", "hwid", "installation cancelled",
+    "instalacao cancelada", "cancelled by user", "usb debugging",
+    "depuracao usb",
     "indica", "desconto", "referral", "discount", "buy", "price",
     "how much", "payment", "help", "precio", "black screen",
     "pantalla negra", "no descarga", "no instala", "no abre",
@@ -1235,6 +1239,23 @@ def _group_support_fallback(text: str) -> str | None:
         return ("⚠️ Athena de iPhone é só pra iOS abaixo do 27. "
                 "Confere tua versão em Ajustes > Geral > Sobre: "
                 "se for 27 ou acima, dá ban. 👊")
+    if ("installation cancelled" in low or "cancelled by user" in low
+            or "instalacao cancelada" in low):
+        return ("Erro Installation cancelled by user no Athena: "
+                "desliga o modo/opções de desenvolvedor, a depuração "
+                "USB e o root temporário, apaga o Oxide original por "
+                "completo e tenta instalar de novo pelo Athena "
+                "Launcher. 👊")
+    if "hwid" in low or ("ban" in low and "athena" in low
+                         and "iphone" not in low and "ios" not in low):
+        return ("Ban no Athena Android: só DEPOIS do ban, dentro do "
+                "Athena vai em Sistema > Segurança & HWID e aperta "
+                "\"HWID Sıfırla (Yeniden Başlat)\" / "
+                "\"Cihaz Kilidini Aç\" pra resetar o HWID e "
+                "reiniciar. Depois entra com uma conta NOVA e tenta "
+                "de novo. ⚠️ Não reseta o HWID em conta que está "
+                "funcionando, porque a troca pode dar ban. Isso não "
+                "é reset de key e não garante desban. 👊")
     if "reset" in low or "vinculad" in low:
         return ("Reset de key Athena Android é proibido por "
                 "segurança: 1 key fica vinculada ao aparelho onde "
