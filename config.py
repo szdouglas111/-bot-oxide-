@@ -89,7 +89,7 @@ PLANS["certificado"] = {
 # lançamento. Estoque por plano: athenaandroid1/7/30 (distinto dos
 # pools iPhone athena1/7/30). Entrega só com instruções, sem os
 # arquivos de root Android nem arquivos iOS.
-ATHENA_ANDROID_PRICES = {1: 19.90, 7: 59.90, 30: 119.90}
+ATHENA_ANDROID_PRICES = {1: 20.00, 7: 59.90, 30: 119.90}  # 1 dia R$20 aprovado 2026-12-25
 for _days, _price in ATHENA_ANDROID_PRICES.items():
     _dur = "1 dia" if _days == 1 else f"{_days} dias"
     PLANS[f"athenaandroid{_days}"] = {
