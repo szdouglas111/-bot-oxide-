@@ -139,7 +139,7 @@ ATHENA_ANDROID_MENU_TEXT = (
     "🤖 ATHENA OXIDE ANDROID — SEM ROOT\n\n"
     "Sem root e sem desbloquear o bootloader.\n"
     "Preço de lançamento:\n"
-    "1 dia R$ 19,90 · 7 dias R$ 59,90 · 30 dias R$ 119,90\n\n"
+    "1 dia R$ 20,00 · 7 dias R$ 59,90 · 30 dias R$ 119,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "Depois da compra você recebe a key e o passo a passo "
     "de instalação. Suporte no grupo oficial.\n\n"
