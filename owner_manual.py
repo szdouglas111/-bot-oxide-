@@ -156,15 +156,17 @@ _TOPICS = (
      _RESUMO),
     (("preco", "mudar valor", "trocar valor", "aumentar", "baixar o"),
      _PRECO),
+    (("athena", "mod athena"), _ATHENA_ANDROID),
     (("estoque",), _ESTOQUE),
-    (("athena",), _ATHENA_ANDROID),
     (("key", "chave", "aqua", "addkey"), _KEY_AQUA),
 )
 
 # Jeitos de o dono pedir ajuda pra mexer no bot.
 _ASK_PATTERNS = (
-    r"\bcomo (eu )?(faco|adiciono|ponho|coloco|mexo|adiciona|coloca|poe|troco|mudo|removo|tiro|posto|vejo|libero)\b",
-    r"\bcomo (que )?(eu )?(faco|adiciono|ponho|coloco|mexo|troco|mudo)\b",
+    r"\bcomo (eu )?(faco|adiciono|ponho|coloco|mexo|adiciona|coloca|poe|troco|mudo|removo|tiro|posto|vejo|libero|boto|bota|insiro|insere|cadastro|cadastra|guardo|guarda|reponho|repoe|registro|registra|lanco|lanço)\b",
+    r"\bcomo (que )?(eu )?(faco|adiciono|ponho|coloco|mexo|troco|mudo|boto|insiro)\b",
+    r"\bonde (eu )?(coloco|ponho|adiciono|boto)\b",
+    r"\bqual (o )?comando (pra|para)\b",
     r"\bme ensina\b", r"\bensina (ai|aqui|como)\b",
     r"\besqueci\b", r"\bnao lembro\b", r"\bqual (e )?o comando\b",
     r"\bmanual\b", r"\bajuda ?dono\b", r"\bcomandos? (do|de) (dono|admin)\b",
