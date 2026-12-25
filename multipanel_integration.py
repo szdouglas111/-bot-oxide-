@@ -42,12 +42,14 @@ import multipanel_api
 log = logging.getLogger("multipanel_integration")
 
 # Planos candidatos a API. Aqua/gmail/revenda ficam fora de proposito.
+from config import OTHER_GAME_PLAN_IDS
+
 API_PLAN_CANDIDATES = (
     "athenaandroid1", "athenaandroid7", "athenaandroid30",
     "athena1", "athena7", "athena30",
     "ultima1", "ultima7", "ultima30",
     "certificado",
-)
+) + tuple(OTHER_GAME_PLAN_IDS)
 
 
 def try_api_keys(order, client=None, alert_admin=None):
@@ -207,14 +209,15 @@ def format_report(balance_data, products, chunk_limit=3400):
         + " · planos mapeados: "
         + (", ".join(sorted(mapped)) if mapped else "nenhum ainda"),
         "",
-        "⭐ Athena / Ultima / certificado (confira titulo, "
+        "⭐ Mapeados / Athena / Ultima / certificado (confira titulo, "
         "plataforma e dias antes de mapear):",
     ]
     relevant, others = [], []
     for product in products or []:
         haystack = (f"{product.get('title', '')} "
                     f"{product.get('category', '')}").upper()
-        if any(word in haystack for word in _RELEVANT_WORDS):
+        if (any(word in haystack for word in _RELEVANT_WORDS)
+                or product.get("id") in set(mapped.values())):
             relevant.append(product)
         else:
             others.append(product)
