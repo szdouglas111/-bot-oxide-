@@ -100,6 +100,65 @@ for _days, _price in ATHENA_ANDROID_PRICES.items():
         "mod": "athena_android",
     }
 
+
+# OUTROS JOGOS (aprovado por Douglas 2026-12-25: subir SO os mods
+# confirmados funcionando; em atualizacao fica fora). Venda automatica
+# via MultiPanel (mapa em multipanel_api.py), preco em real no Pix.
+# iOS: certificado GBOX/ESIGN vendido SEPARADO (avisar antes da compra).
+# Android PUBG: NAO anunciar "sem root" (instalacao nao confirmada).
+OTHER_GAMES = [
+    ("pubg", "PUBG Mobile"),
+    ("valorant", "Valorant Mobile"),
+    ("deltaforce", "Delta Force Mobile"),
+    ("counterflame", "Counterflame Mobile"),
+    ("codm", "Call of Duty Mobile"),
+]
+# mod_id -> (game, rotulo, plataforma, {dias: (plan_id, preco_brl)})
+OTHER_GAME_MODS = {
+    "tracex_pubg_ios": ("pubg", "Tracex PUBG iOS", "ios",
+        {1: ("tracexpubgios1", 11.90), 7: ("tracexpubgios7", 33.90),
+         30: ("tracexpubgios30", 68.90)}),
+    "oasis_pubg_ios": ("pubg", "Oasis PUBG iOS", "ios",
+        {1: ("oasispubgios1", 22.90)}),
+    "vnhax_pubg_ios": ("pubg", "VNHax PUBG iOS", "ios",
+        {1: ("vnhaxpubgios1", 11.90), 30: ("vnhaxpubgios30", 90.90)}),
+    "kingmod_pubg_android": ("pubg", "KingMod PUBG Android", "android",
+        {1: ("kingmodpubgandroid1", 22.90)}),
+    "zolocheats_pubg_android": ("pubg", "Zolocheats PUBG Android", "android",
+        {1: ("zolocheatspubgandroid1", 11.90),
+         7: ("zolocheatspubgandroid7", 45.90),
+         30: ("zolocheatspubgandroid30", 68.90)}),
+    "obsidian_pubg_android": ("pubg", "Obsidian Bypass PUBG Android", "android",
+        {1: ("obsidianpubgandroid1", 16.90),
+         30: ("obsidianpubgandroid30", 102.90)}),
+    "tracex_valorant_ios": ("valorant", "Tracex Valorant Mobile iOS", "ios",
+        {1: ("tracexvalorantios1", 11.90), 7: ("tracexvalorantios7", 56.90),
+         30: ("tracexvalorantios30", 113.90)}),
+    "tracex_deltaforce_ios": ("deltaforce", "Tracex Delta Force iOS", "ios",
+        {1: ("tracexdeltaforceios1", 11.90),
+         7: ("tracexdeltaforceios7", 56.90),
+         30: ("tracexdeltaforceios30", 113.90)}),
+    "tracex_counterflame_ios": ("counterflame", "Tracex Counterflame iOS", "ios",
+        {1: ("tracexcounterflameios1", 16.90),
+         7: ("tracexcounterflameios7", 56.90)}),
+    "tracex_codm_ios": ("codm", "Tracex Call of Duty Mobile iOS", "ios",
+        {1: ("tracexcodmios1", 16.90)}),
+}
+OTHER_GAME_PLAN_IDS = []
+for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
+    for _days, (_plan_id, _price) in _plans.items():
+        _dur = "1 dia" if _days == 1 else f"{_days} dias"
+        PLANS[_plan_id] = {
+            "label": f"{_label} — {_dur}",
+            "duration": _dur,
+            "price": _price,
+            "other_game": True,
+            "game": _game,
+            "platform": _platform,
+            "mod": _mod_id,
+        }
+        OTHER_GAME_PLAN_IDS.append(_plan_id)
+
 # Apelidos curtos de plano (pedido do Douglas 2026-12-24): "aa" =
 # Athena Android, pra digitar pouco no /addkey e /removerultima.
 # O nome longo continua funcionando; o pool interno não muda.
