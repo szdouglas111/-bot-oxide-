@@ -1,0 +1,205 @@
+"""Manual do dono (só Douglas): ensina a mexer no bot.
+
+Determinístico, sem IA: quando o DONO pergunta como faz algo no bot
+(ex.: "como adiciono o Athena?", "esqueci o comando"), responde o
+passo a passo curto com o comando pronto pra copiar. Cliente comum
+nunca recebe isto — quem chama confere is_admin antes, e as funções
+daqui também recebem o flag e devolvem None pra não-dono.
+
+No grupo, comando admin não é exposto: o dono é mandado pro privado.
+"""
+import re
+import unicodedata
+
+
+def _norm(text: str) -> str:
+    t = unicodedata.normalize("NFKD", (text or "").lower())
+    return "".join(c for c in t if not unicodedata.combining(c))
+
+
+# ---------------- textos do manual (curtos, comando copiável) ----------------
+
+_GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" aqui no privado que eu te ensino. Atalhos:
+
+📦 Ver estoque: /estoque
+🔑 Adicionar key: /addkey PLANO SUA-KEY
+   Planos: teste, 24h, 7d, 15d, 30d
+🤖 Athena Android sem root: /addkey aa1 SUA-KEY (aa7 = 7 dias, aa30 = 30 dias)
+🍎 iPhone: /addkey athena1 SUA-KEY · /addkey ultima1 SUA-KEY · /addkey certificado CODIGO
+📧 Gmail: /addkey gmail EMAIL:SENHA · vários: /addlote + lista
+🗑️ Tirar a última adicionada: /removerultima PLANO
+🧠 Ensinar a IA: /ensinar texto (ou prints com legenda /ensinar)
+📚 Ver ensinamentos: /ensinamentos · tirar: /desensinar NUMERO
+🤝 Revendedor: /solicitacoes · /revendedores · /revendedor_add ID · /revendedor_remove ID
+📊 Vendas 24h: /resumo · testar IA: /ia
+📣 Postar no grupo: /postdiario · /tabelahoje · /anuncioiphone
+🎬 Trocar vídeo/arquivo de entrega: manda o arquivo novo aqui no privado
+
+⚠️ Key, Gmail e token só aqui no privado — nunca no grupo.
+💰 Mudar preço ou botão: pede pra Muse subir (não tem comando pra isso)."""
+
+_ATHENA_ANDROID = """🤖 Adicionar Athena Android (sem root), Douglas:
+1) Compra a key no painel
+2) Aqui no privado, manda um destes (troca SUA-KEY pela key comprada):
+/addkey aa1 SUA-KEY
+/addkey aa7 SUA-KEY
+/addkey aa30 SUA-KEY
+(aa1 = 1 dia, aa7 = 7 dias, aa30 = 30 dias)
+3) Confere se entrou: /estoque
+⚠️ Só aqui no privado, nunca manda key no grupo."""
+
+_IPHONE = """🍎 Adicionar mod de iPhone, Douglas:
+Athena iOS (1/7/30 dias):
+/addkey athena1 SUA-KEY
+/addkey athena7 SUA-KEY
+/addkey athena30 SUA-KEY
+Ultima iOS (1/7/30 dias):
+/addkey ultima1 SUA-KEY
+/addkey ultima7 SUA-KEY
+/addkey ultima30 SUA-KEY
+Certificado GBOX/ESIGN:
+/addkey certificado CODIGO
+Depois confere: /estoque
+⚠️ Só aqui no privado, nunca manda key no grupo."""
+
+_KEY_AQUA = """🔑 Adicionar key AQUA (root), Douglas:
+Manda aqui no privado, trocando PLANO e SUA-KEY:
+/addkey PLANO SUA-KEY
+Planos: teste, 24h, 7d, 15d, 30d
+Exemplo: /addkey 7d SUA-KEY
+💡 Pode colar o texto inteiro do fornecedor depois do plano que eu extraio só a key e guardo o Gmail bônus junto.
+Depois confere: /estoque
+⚠️ Só aqui no privado, nunca manda key no grupo."""
+
+_GMAIL = """📧 Adicionar Gmail, Douglas:
+Um só:
+/addkey gmail EMAIL:SENHA
+Vários de uma vez: manda /addlote e cola a lista inteira (um EMAIL:SENHA ou EMAIL|SENHA por linha).
+O lote de 10 sai desse mesmo estoque, não adiciona separado.
+Depois confere: /estoque
+⚠️ Só aqui no privado, nunca manda Gmail/senha no grupo."""
+
+_ESTOQUE = """📦 Mexer no estoque, Douglas:
+Ver quanto tem de cada plano: /estoque
+Adicionar key: /addkey PLANO SUA-KEY
+Tirar a última que entrou (errou?): /removerultima PLANO
+Exemplo: /removerultima aa1
+Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30, athena1/7/30, ultima1/7/30, certificado"""
+
+_REMOVER = """🗑️ Tirar key do estoque, Douglas:
+Remove a ÚLTIMA que entrou naquele plano:
+/removerultima PLANO
+Exemplos: /removerultima teste · /removerultima aa1 · /removerultima gmail
+Se a key tinha Gmail bônus pareado, ele sai junto.
+Depois confere: /estoque"""
+
+_ENSINAR = """🧠 Ensinar a IA, Douglas:
+Por texto: /ensinar e o texto que ela deve aprender
+Por print: manda a foto aqui no privado com a legenda /ensinar
+Muitos prints: álbuns seguidos de até 10 fotos, cada um com legenda /ensinar — junto até 50 prints num ensinamento só. Espera eu confirmar que aprendi.
+Encaminhar post de outro canal aqui no privado também ensina sozinho.
+Ver tudo: /ensinamentos
+Tirar um: /desensinar NUMERO
+Repetido eu não salvo de novo, te aviso o número que já existe."""
+
+_REVENDEDOR = """🤝 Revendedores, Douglas:
+Ver quem pediu pra ser revendedor: /solicitacoes
+(aprova/recusa nos botões; aprovado compra o pacote de entrada de R$ 255 pra liberar)
+Ver revendedores atuais: /revendedores
+Liberar direto (sem pacote): /revendedor_add ID
+Tirar revendedor: /revendedor_remove ID
+(ID = número do Telegram da pessoa)"""
+
+_POSTAR = """📣 Postar no grupo, Douglas (manda aqui no privado):
+Post do dia agora: /postdiario
+Tabela iOS de hoje: /tabelahoje
+Anúncio iPhone: /anuncioiphone
+Anúncio Cry4me: /anunciocry4me
+Anúncio Magic: /anunciomagic
+Se eu disser que o grupo não está salvo: manda /grupoaqui no grupo, no tópico geral, e tenta de novo."""
+
+_VIDEO = """🎬 Trocar o vídeo/arquivo de entrega, Douglas:
+Manda o vídeo novo aqui no meu privado que eu salvo e passo a entregar ele.
+Arquivo (APK/zip) também: manda aqui no privado com o nome certo (KernelSU, DirtyFrag, root-my-android, Zygisk-Next, spooferfixautoban.zip) que eu reconheço e troco.
+Não manda o app AQUA Menu: ele atualiza toda hora."""
+
+_RESUMO = """📊 Ver como está a loja, Douglas:
+Vendas das últimas 24h + estoque: /resumo
+Estoque detalhado: /estoque
+Testar se a IA está respondendo: /ia"""
+
+_PRECO = """💰 Mudar preço ou botão, Douglas:
+Isso não tem comando aqui — quem sobe é a Muse, com teu "pode subir".
+Me fala o preço novo que eu passo pra ela conferir botão, Pix e IA de uma vez, pra não ficar preço velho em nenhum lugar."""
+
+_GRUPO = ("👑 Douglas, isso é comando de dono — não exponho aqui no grupo. "
+          "Me chama no privado (@oultimooxide_bot) e pergunta de novo, "
+          "ou manda /manual lá, que eu te ensino passo a passo. 👊")
+
+# Ordem importa: tópicos específicos antes dos genéricos.
+_TOPICS = (
+    (("athena android", "aa1", "aa7", "aa30", "sem root", "android sem"),
+     _ATHENA_ANDROID),
+    (("iphone", "ios", "ultima", "certificado", "gbox", "esign"),
+     _IPHONE),
+    (("gmail", "addlote", "lote de gmail", "lote gmail"), _GMAIL),
+    (("ensinar", "ensinamento", "desensinar", "aprender", "aprende"),
+     _ENSINAR),
+    (("revendedor", "revenda", "solicitac"), _REVENDEDOR),
+    (("remover", "tirar a ultima", "tirar ultima", "apagar key",
+      "excluir key", "removerultima"), _REMOVER),
+    (("postar", "post diario", "postdiario", "tabela", "anuncio",
+      "anunciar"), _POSTAR),
+    (("video", "arquivo de entrega", "trocar o arquivo", "apk de entrega"),
+     _VIDEO),
+    (("resumo", "vendas", "quanto vendi", "testar a ia", "testar ia"),
+     _RESUMO),
+    (("preco", "mudar valor", "trocar valor", "aumentar", "baixar o"),
+     _PRECO),
+    (("estoque",), _ESTOQUE),
+    (("athena",), _ATHENA_ANDROID),
+    (("key", "chave", "aqua", "addkey"), _KEY_AQUA),
+)
+
+# Jeitos de o dono pedir ajuda pra mexer no bot.
+_ASK_PATTERNS = (
+    r"\bcomo (eu )?(faco|adiciono|ponho|coloco|mexo|adiciona|coloca|poe|troco|mudo|removo|tiro|posto|vejo|libero)\b",
+    r"\bcomo (que )?(eu )?(faco|adiciono|ponho|coloco|mexo|troco|mudo)\b",
+    r"\bme ensina\b", r"\bensina (ai|aqui|como)\b",
+    r"\besqueci\b", r"\bnao lembro\b", r"\bqual (e )?o comando\b",
+    r"\bmanual\b", r"\bajuda ?dono\b", r"\bcomandos? (do|de) (dono|admin)\b",
+    r"\bcomo mexer\b", r"\bcomo uso\b", r"\bcomo funciona o bot\b",
+    r"\bo que (eu )?posso fazer\b",
+)
+
+
+def owner_manual_reply(text: str, is_owner: bool,
+                       chat_type: str = "private") -> str | None:
+    """Resposta do manual do dono, ou None se não é pedido do dono.
+
+    Só o dono (is_owner) recebe; cliente comum = None sempre.
+    No grupo, dono recebe só o aviso pra chamar no privado.
+    """
+    if not is_owner:
+        return None
+    low = _norm(text)
+    if not low.strip() or low.strip().startswith("/"):
+        return None
+    if not any(re.search(p, low) for p in _ASK_PATTERNS):
+        return None
+    if chat_type != "private":
+        return _GRUPO
+    for words, answer in _TOPICS:
+        if any(w in low for w in words):
+            return answer
+    return _GERAL
+
+
+def owner_manual_command(is_owner: bool,
+                         chat_type: str = "private") -> str | None:
+    """/manual e /ajudadono: só dono; no grupo, só o aviso do privado."""
+    if not is_owner:
+        return None
+    if chat_type != "private":
+        return _GRUPO
+    return _GERAL
