@@ -241,6 +241,28 @@ def deliver_key(order: dict) -> None:
                           "Athena iOS desde a manhã sem ban até "
                           "aquele momento. É só um relato, não "
                           "garantia: continue só em iOS abaixo de 27.")
+    if plan.get("other_game") and plan.get("platform") == "ios":
+        delivery_text += (
+            "\n\n🍎 Instalação no iPhone: esse mod usa certificado "
+            "GBOX/ESIGN para instalar, vendido SEPARADO no menu "
+            "🍎 iPhone / iOS do bot (sem jailbreak). Se ainda não tem "
+            "o certificado, compre ele antes de tentar instalar. "
+            "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
+            "ban. Suporte no grupo oficial: "
+            "https://t.me/outimooxidechets")
+        if order["plan_id"] == "oasispubgios1":
+            delivery_text += (
+                "\nOasis PUBG iOS é ESP e usa importação do arquivo "
+                "DATA da versão do jogo; peça o passo a passo ao "
+                "suporte no grupo oficial.")
+    if plan.get("other_game") and plan.get("platform") == "android":
+        delivery_text += (
+            "\n\n🤖 Instalação no Android: siga as instruções do "
+            "suporte no grupo oficial antes de ativar a key: "
+            "https://t.me/outimooxidechets\n"
+            "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
+            "ban, e não prometemos compatibilidade com todos os "
+            "aparelhos.")
     if plan.get("android_sem_root"):
         delivery_text += (
             "\n\n🤖 ATHENA Android (SEM ROOT) — como usar:\n"
@@ -325,7 +347,8 @@ def deliver_key(order: dict) -> None:
             log.exception("Falha ao postar comprovante %s", order["order_id"])
         if (not order["plan_id"].startswith("gmail")
                 and not plan.get("ios")
-                and not plan.get("android_sem_root")):
+                and not plan.get("android_sem_root")
+                and not plan.get("other_game")):
             # Apps/vídeo de root Android NÃO vão para compra iPhone
             # nem para o Athena Android sem root.
             try:
