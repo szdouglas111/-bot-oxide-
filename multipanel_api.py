@@ -1,4 +1,4 @@
-"""Cliente da Reseller API do MultiPanel (etapa 1, 2026-12-25).
+"""Cliente da Reseller API do MultiPanel (etapa 2, 2026-12-25).
 
 Docs: https://multipanel.site/reseller-api-docs
 Base: https://multipanel.site/reseller-api?action=balance|products|order|order_status|orders
@@ -43,34 +43,71 @@ def api_key_configured() -> bool:
     return bool(os.environ.get("MULTIPANEL_API_KEY", "").strip())
 
 
+# Mapa padrao plano_do_bot -> product_id do MultiPanel.
+# IDs VERIFICADOS na resposta real da API (/multipanel do Douglas,
+# 2026-12-25 20:31, saldo US$ 16.00): titulo/categoria/preco conferidos
+# (Athena Android DAY/WEEK/MONTH US$ 1.50/5/10; Athena iOS DAY/WEEK/
+# MONTH US$ 1.50/5/10; GBOX/ESIGN CERTIFICATE US$ 4.00).
+# Ultima iOS NAO entra: chaves congeladas (2026-12-23), sem unfreeze.
+# Douglas aprovou ligar a venda automatica desses planos em
+# 2026-12-25 20:32 ("Pode ser então"), sem precisar mexer no Render.
+DEFAULT_PRODUCT_MAP = {
+    "athenaandroid1": 260,
+    "athenaandroid7": 261,
+    "athenaandroid30": 262,
+    "athena1": 253,
+    "athena7": 254,
+    "athena30": 255,
+    "certificado": 22,
+}
+
+
 def api_enabled() -> bool:
-    """Liga/desliga geral. Desligado por padrao ate Douglas aprovar."""
-    return (os.environ.get("MULTIPANEL_API_ENABLED", "").strip().lower()
-            in ("1", "true", "sim", "yes"))
+    """Liga/desliga geral da venda automatica.
+
+    Ligado por padrao quando MULTIPANEL_API_KEY esta configurada
+    (aprovado pelo Douglas em 2026-12-25). Interruptor de emergencia:
+    MULTIPANEL_API_ENABLED=0 (ou false/nao/no/off) no Render desliga
+    tudo e o bot volta ao estoque manual. Sem chave = desligado.
+    """
+    flag = os.environ.get("MULTIPANEL_API_ENABLED", "").strip().lower()
+    if flag in ("0", "false", "nao", "não", "no", "off"):
+        return False
+    if flag in ("1", "true", "sim", "yes", "on"):
+        return True
+    return api_key_configured()
 
 
 def product_map() -> dict:
-    """Mapa plano_do_bot -> product_id, vindo do ambiente.
+    """Mapa plano_do_bot -> product_id: padrao verificado + ambiente.
 
-    MULTIPANEL_PRODUCT_MAP='{"athenaandroid1": 123, "athena1": 456}'
-    Os IDs sao descobertos depois via action=products (nunca chutar).
-    Plano fora do mapa = continua no estoque manual (/addkey), sem API.
+    MULTIPANEL_PRODUCT_MAP='{"athenaandroid1": 123}' sobrescreve ou
+    adiciona planos sobre o DEFAULT_PRODUCT_MAP. Valor 0 remove o
+    plano do mapa (volta ao estoque manual). Plano fora do mapa =
+    continua no estoque manual (/addkey), sem API.
     """
+    out = dict(DEFAULT_PRODUCT_MAP)
     raw = os.environ.get("MULTIPANEL_PRODUCT_MAP", "").strip()
     if not raw:
-        return {}
+        return out
     try:
         data = json.loads(raw)
     except ValueError:
-        log.error("MULTIPANEL_PRODUCT_MAP invalido (nao e JSON); ignorando")
-        return {}
-    out = {}
+        log.error("MULTIPANEL_PRODUCT_MAP invalido (nao e JSON); "
+                  "usando so o mapa padrao")
+        return out
     if isinstance(data, dict):
         for plan_id, pid in data.items():
+            plan_id = str(plan_id).strip().lower()
             try:
-                out[str(plan_id).strip().lower()] = int(pid)
+                pid = int(pid)
             except (TypeError, ValueError):
                 log.error("product_id invalido para plano %s", plan_id)
+                continue
+            if pid <= 0:
+                out.pop(plan_id, None)
+            else:
+                out[plan_id] = pid
     return out
 
 
