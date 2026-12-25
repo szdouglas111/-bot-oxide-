@@ -14,6 +14,8 @@ servidor sempre ligado (VPS, Render, Railway etc.) — não basta
 rodar no celular ou no computador de casa sem expor a porta.
 """
 import logging
+import os
+import time
 from datetime import datetime, timezone
 
 import requests
@@ -492,9 +494,38 @@ def mercadopago_webhook():
     return jsonify({"ok": True}), 200
 
 
+_STARTED_AT = time.time()
+_HEARTBEAT_FILE = os.environ.get(
+    "BOT_HEARTBEAT_FILE", "/tmp/oultimooxide_bot_heartbeat")
+# Heartbeat do polling (bot.py grava a cada ~30s com o updater vivo).
+# Health só é ok com polling vivo: em 2026-12-25 o health respondia
+# 200 com o polling morto e o bot sem responder nem /estoque.
+_HEARTBEAT_MAX_AGE_S = 120
+_STARTUP_GRACE_S = 180
+
+
 @app.route("/health", methods=["GET"])
 def health():
-    return jsonify({"ok": True, "bot": "oultimooxide"}), 200
+    try:
+        age = time.time() - os.path.getmtime(_HEARTBEAT_FILE)
+    except OSError:
+        age = None
+    polling_ok = age is not None and age <= _HEARTBEAT_MAX_AGE_S
+    if polling_ok:
+        return jsonify({"ok": True, "bot": "oultimooxide",
+                        "polling": True,
+                        "heartbeat_age_s": round(age)}), 200
+    if time.time() - _STARTED_AT < _STARTUP_GRACE_S:
+        # Subindo ainda (deploy): não derruba a instância nova antes
+        # do primeiro heartbeat, mas também não finge polling vivo.
+        return jsonify({"ok": True, "bot": "oultimooxide",
+                        "polling": "starting",
+                        "heartbeat_age_s": None if age is None
+                        else round(age)}), 200
+    return jsonify({"ok": False, "bot": "oultimooxide",
+                    "polling": False,
+                    "heartbeat_age_s": None if age is None
+                    else round(age)}), 503
 
 
 if __name__ == "__main__":
