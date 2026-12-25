@@ -13,6 +13,7 @@ import asyncio
 import base64
 import io
 import logging
+import os
 import re
 import time
 import unicodedata
@@ -2031,6 +2032,27 @@ async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     except Exception:
         log.exception("Falha no aviso de erro ao dono")
 
+HEARTBEAT_FILE = os.environ.get(
+    "BOT_HEARTBEAT_FILE", "/tmp/oultimooxide_bot_heartbeat")
+
+
+async def _heartbeat(app_):
+    """Grava o heartbeat que o supervisor (main.py) e o /health leem.
+
+    Só grava com o updater (polling) rodando: se o polling morrer ou
+    travar, o arquivo envelhece, o /health passa a responder 503 e o
+    watchdog reinicia este processo. Sem isso o health mentia 200
+    com o bot morto (2026-12-25).
+    """
+    while True:
+        try:
+            if app_.updater is not None and app_.updater.running:
+                with open(HEARTBEAT_FILE, "w") as f:
+                    f.write(str(int(time.time())))
+        except Exception:
+            log.exception("Falha ao gravar heartbeat")
+        await asyncio.sleep(30)
+
 
 def main() -> None:
     missing = validate_config()
@@ -2055,6 +2077,7 @@ def main() -> None:
         except Exception:
             log.exception("Falha ao configurar o menu de comandos")
         asyncio.create_task(_daily_summary(app_))
+        asyncio.create_task(_heartbeat(app_))
 
     app = (Application.builder().token(TELEGRAM_BOT_TOKEN)
            .post_init(_post_init).build())
@@ -2110,7 +2133,7 @@ def main() -> None:
         log.exception("Erro no bot", exc_info=context.error)
     app.add_error_handler(_on_error)
     log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
-    app.run_polling()
+    app.run_polling(bootstrap_retries=10)
 
 
 if __name__ == "__main__":
