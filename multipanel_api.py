@@ -59,6 +59,21 @@ DEFAULT_PRODUCT_MAP = {
     "athena7": 254,
     "athena30": 255,
     "certificado": 22,
+    # Outros jogos confirmados funcionando 2026-12-25 (IDs dos prints
+    # do /multipanel do Douglas; precos em config.OTHER_GAME_MODS).
+    "tracexpubgios1": 170, "tracexpubgios7": 171, "tracexpubgios30": 172,
+    "oasispubgios1": 16,
+    "vnhaxpubgios1": 94, "vnhaxpubgios30": 96,
+    "kingmodpubgandroid1": 28,
+    "zolocheatspubgandroid1": 24, "zolocheatspubgandroid7": 25,
+    "zolocheatspubgandroid30": 26,
+    "obsidianpubgandroid1": 7, "obsidianpubgandroid30": 9,
+    "tracexvalorantios1": 153, "tracexvalorantios7": 154,
+    "tracexvalorantios30": 155,
+    "tracexdeltaforceios1": 156, "tracexdeltaforceios7": 157,
+    "tracexdeltaforceios30": 158,
+    "tracexcounterflameios1": 195, "tracexcounterflameios7": 196,
+    "tracexcodmios1": 210,
 }
 
 
