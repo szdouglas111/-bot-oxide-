@@ -22,7 +22,7 @@ def _norm(text: str) -> str:
 _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" aqui no privado que eu te ensino. Atalhos:
 
 📦 Ver estoque: /estoque
-🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado): /multipanel
+🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado + outros jogos): /multipanel\n🎮 Outros jogos (PUBG, Valorant, Delta Force, Counterflame, COD Mobile): venda automatica pelo saldo do MultiPanel; estoque manual opcional com /addkey PLANO SUA-KEY (planos no /estoque)
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
 🤖 Athena Android sem root: /addkey aa1 SUA-KEY (aa7 = 7 dias, aa30 = 30 dias)
@@ -85,7 +85,7 @@ Ver quanto tem de cada plano: /estoque
 Adicionar key: /addkey PLANO SUA-KEY
 Tirar a última que entrou (errou?): /removerultima PLANO
 Exemplo: /removerultima aa1
-Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30, athena1/7/30, ultima1/7/30, certificado"""
+Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30, athena1/7/30, ultima1/7/30, certificado + outros jogos (nomes no /estoque)"""
 
 _REMOVER = """🗑️ Tirar key do estoque, Douglas:
 Remove a ÚLTIMA que entrou naquele plano:
