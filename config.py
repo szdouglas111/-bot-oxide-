@@ -27,7 +27,8 @@ RESELLERS_FILE = os.path.join(DATA_DIR, "resellers.json")
 APPLICATIONS_FILE = os.path.join(DATA_DIR, "reseller_applications.json")
 
 # Planos — lista de preços enviada por Douglas em 2026-12-10.
-# "teste" é a primeira compra para testar, R$ 25.
+# "teste" é a primeira compra para testar. Precos Aqua baixados
+# 2026-12-25 p/ bater concorrente (NOVYX 16/60/75/100), aprovado.
 PLANS = {
     "teste": {
         "label": "Primeira compra para testar",
@@ -37,22 +38,22 @@ PLANS = {
     "24h": {
         "label": "24 horas",
         "duration": "24h",
-        "price": 20.00,
+        "price": 14.90,
     },
     "7d": {
         "label": "7 dias",
         "duration": "7 dias",
-        "price": 69.00,
+        "price": 54.90,
     },
     "15d": {
         "label": "15 dias",
         "duration": "15 dias",
-        "price": 99.00,
+        "price": 69.90,
     },
     "30d": {
         "label": "30 dias",
         "duration": "30 dias",
-        "price": 129.00,
+        "price": 94.90,
     },
     "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 2.00, "qty": 1, "stock_plan": "gmail"},
     "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
