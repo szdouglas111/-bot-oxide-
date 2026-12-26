@@ -222,7 +222,8 @@ def format_report(snapshot):
         f"💵 Carteira: {balance_txt} {currency}",
         "🤖 Venda automatica: "
         + ("LIGADA" if aqua_api.api_enabled() else "DESLIGADA")
-        + " (teste/24h/7d/15d/30d, inclusive revendedor)",
+        + " (teste/24h/7d/15d/30d + contas level, inclusive "
+          "revendedor nas keys)",
         "",
         "Seu custo por key (teto da compra automatica):",
     ]
@@ -235,7 +236,7 @@ def format_report(snapshot):
               "Sem saldo, o Pix do plano zerado nao gera e eu te aviso. "
               "Recarrega no bot da Aqua Shop.",
               "",
-              "📦 Tudo que a API da Aqua devolveu (pra mapear Gmail/contas):"]
+              "📦 Tudo que a API da Aqua devolveu:"]
     lines += _catalog_lines(snapshot)
     text = "\n".join(lines)
     return text[:3500] + ("\n…(cortado)" if len(text) > 3500 else "")
@@ -290,11 +291,14 @@ def fetch_report(client=None):
 
 # ---- Contas level (Aqua) -------------------------------------------
 # /v1/products devolve accounts:[{account_id, level, price}] e
-# warranty_minutes (print Douglas 2026-12-25). O formato de PEDIDO de
-# conta/gmail NAO esta documentado no shop_bot.py do fornecedor (so
-# product:"key"); nao chutamos a chamada para nao cobrar errado.
-# Menu/preco/gating prontos; compra liga quando o fornecedor
-# confirmar o formato (product/account_id/max_price).
+# warranty_minutes. Pedido (guia do fornecedor, prints Douglas
+# 2026-12-25 22:05): POST /v1/orders {"product":"account",
+# "account_id":..., "max_price":..., "lang":"pt"} + Idempotency-Key;
+# resposta order.account {gmail, password, login_minutes_left}.
+# Estoque muda toda hora: reler produtos a cada 30-60s e, em
+# sold_out/price_changed, recarregar e tentar outra conta do mesmo
+# level (1 retry). Gmail avulso NAO tem produto na API (sem colecao
+# gmail em /v1/products): continua estoque manual.
 USD_BRL = 5.70
 
 
@@ -328,8 +332,118 @@ def account_offers(products):
 
 
 def fetch_account_offers(client=None):
-    """(offers, balance, warranty_minutes) ou levanta AquaError."""
+    """(offers, balance, warranty_minutes) ou levanta AquaError.
+    Cache de 60s do snapshot (guia: atualizar a cada 30-60s)."""
     client = client or aqua_api.AquaClient()
-    products = client.products()
+    products = _snapshot(client)
     return (account_offers(products), products.get("balance"),
             products.get("warranty_minutes"))
+
+
+def account_candidates(products, level, max_price=None):
+    """Contas do level ordenadas por preco (mais barata primeiro).
+    INTERNO: traz account_id; nunca mostrar/logar pro cliente."""
+    out = []
+    for acc in (products or {}).get("accounts") or []:
+        try:
+            if int(acc.get("level")) != int(level):
+                continue
+            price = float(acc.get("price"))
+        except (TypeError, ValueError):
+            continue
+        account_id = acc.get("account_id") or acc.get("id")
+        if not account_id:
+            continue
+        if max_price is not None and price > float(max_price) + 1e-9:
+            continue
+        out.append({"account_id": str(account_id), "price": price})
+    return sorted(out, key=lambda c: c["price"])
+
+
+def cheapest_account(level, client=None):
+    """(candidato, balance, warranty) da conta mais barata do level
+    no snapshot (cache 60s), ou (None, balance, warranty)."""
+    client = client or aqua_api.AquaClient()
+    products = _snapshot(client)
+    cands = account_candidates(products, level)
+    return (cands[0] if cands else None, products.get("balance"),
+            products.get("warranty_minutes"))
+
+
+def try_api_account(order, client=None, alert_admin=None):
+    """Pedido de conta JA PAGO -> dict {gmail, password,
+    login_minutes_left, level, cost} ou None (suporte resolve).
+    Compra direto da Aqua; sold_out/price_changed/not_for_sale ->
+    recarrega produtos e tenta 1 outra conta do mesmo level ate o
+    max_price do pedido. Nunca loga credencial nem account_id."""
+    if not aqua_api.api_enabled():
+        return None
+    try:
+        level = int(order.get("account_level"))
+        max_price = float(order.get("account_max_price_usdt"))
+    except (TypeError, ValueError):
+        _alert(alert_admin,
+               f"⚠️ Pedido de conta {order.get('order_id')} sem "
+               "level/max_price gravado; entregue na mao.")
+        return None
+    client = client or aqua_api.AquaClient()
+    tried = set()
+    last_code = "sold_out"
+    for attempt in range(2):
+        try:
+            products = client.products()  # estoque fresco na entrega
+        except aqua_api.AquaError as exc:
+            last_code = exc.code
+            break
+        cands = [c for c in account_candidates(products, level,
+                                               max_price)
+                 if c["account_id"] not in tried]
+        if not cands:
+            last_code = "sold_out"
+            break
+        cand = cands[0]
+        tried.add(cand["account_id"])
+        ref = aqua_api.make_ref(order["order_id"],
+                                "acc" if attempt == 0 else "acc2")
+        try:
+            bought = client.order_account(cand["account_id"],
+                                          max_price, ref)
+        except aqua_api.AquaError as exc:
+            last_code = exc.code
+            log.warning("Aqua conta pedido %s level %s tentativa %s: %s",
+                        order["order_id"], level, attempt + 1, exc.code)
+            if exc.code in ("sold_out", "price_changed",
+                            "not_for_sale") and attempt == 0:
+                continue  # recarrega e tenta outra do mesmo level
+            break
+        account = bought.get("account") or {}
+        if (bought.get("status") != "delivered"
+                or not account.get("gmail")
+                or not account.get("password")):
+            last_code = str(bought.get("status") or "sem_conta")
+            break
+        log.info("Aqua conta entregue pedido %s level %s custo %s %s",
+                 order["order_id"], level, bought.get("price"),
+                 bought.get("currency", "USDT"))
+        return {"gmail": account["gmail"],
+                "password": account["password"],
+                "login_minutes_left":
+                    account.get("login_minutes_left"),
+                "level": level, "cost": bought.get("price")}
+    motivos = {
+        "sold_out": "contas desse level acabaram/encareceram na Aqua",
+        "price_changed": "preco da conta subiu acima do teto",
+        "not_for_sale": "conta saiu de venda na Aqua",
+        "insufficient_funds": "SALDO INSUFICIENTE na carteira Aqua",
+        "pending": "pedido ficou PENDENTE na Aqua (pode ja ter "
+                   "comprado; nao compre de novo sem conferir)",
+        "unauthorized": "chave de API recusada",
+        "forbidden": "chave de API recusada/conta bloqueada",
+    }
+    _alert(alert_admin,
+           f"🚨 Conta level {level} PAGA e NAO entregue: pedido "
+           f"{order.get('order_id')}, cliente id "
+           f"{order.get('telegram_id')}: "
+           f"{motivos.get(last_code, 'erro ' + last_code)}. "
+           "Entregue na mao ou devolva o Pix.")
+    return None
