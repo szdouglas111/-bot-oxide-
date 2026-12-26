@@ -69,7 +69,7 @@ def try_api_keys(order, client=None, alert_admin=None):
         return None  # nao mapeado ainda: estoque manual, sem alerta
     qty = int(order.get("qty") or 1)
     ref = multipanel_api.make_ref(order["order_id"])
-    client = client or multipanel_api.MultiPanelClient()
+    client = client or _shared_client()
     try:
         result = client.order(product_id, ref=ref, quantity=qty)
     except multipanel_api.MultiPanelError as exc:
@@ -110,6 +110,18 @@ _CACHE_TTL_S = 60
 _CACHE_ERR_TTL_S = 15
 _cache = {"at": 0.0, "client_id": None, "snapshot": None, "error": None}
 _cache_lock = threading.Lock()
+
+
+_default_client = None
+
+
+def _shared_client():
+    """Cliente padrao unico p/ o cache de 60s acertar (sem isso cada
+    toque criava cliente novo e buscava do zero, tela carregando)."""
+    global _default_client
+    if _default_client is None:
+        _default_client = multipanel_api.MultiPanelClient()
+    return _default_client
 
 
 def clear_cache():
@@ -156,7 +168,7 @@ def api_can_sell(plan_id, qty=1, client=None, now=None) -> bool:
     product_id = multipanel_api.product_map().get(plan_id)
     if not product_id:
         return False
-    client = client or multipanel_api.MultiPanelClient()
+    client = client or _shared_client()
     try:
         balance_data, products = _snapshot(client, now=now)
     except multipanel_api.MultiPanelError as exc:
@@ -241,5 +253,5 @@ def format_report(balance_data, products, chunk_limit=3400):
 def fetch_report(client=None):
     """Saldo + produtos frescos (sem cache) -> pedacos de texto.
     Levanta MultiPanelError com codigo/mensagem (sem a chave)."""
-    client = client or multipanel_api.MultiPanelClient()
+    client = client or _shared_client()
     return format_report(client.balance(), client.products())
