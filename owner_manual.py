@@ -22,6 +22,7 @@ def _norm(text: str) -> str:
 _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" aqui no privado que eu te ensino. Atalhos:
 
 📦 Ver estoque: /estoque
+🔌 Aqua (saldo da carteira e venda automatica teste/24h/7d/15d/30d): /aqua
 🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado + outros jogos): /multipanel\n🎮 Outros jogos (PUBG, Valorant, Delta Force, Counterflame, COD Mobile): venda automatica pelo saldo do MultiPanel; estoque manual opcional com /addkey PLANO SUA-KEY (planos no /estoque)
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
@@ -63,7 +64,9 @@ Certificado GBOX/ESIGN:
 Depois confere: /estoque
 ⚠️ Só aqui no privado, nunca manda key no grupo."""
 
-_KEY_AQUA = """🔑 Adicionar key AQUA (root), Douglas:
+_KEY_AQUA = """🔑 Key AQUA (root), Douglas:
+Venda automatica ligada: com saldo na carteira Aqua (vê em /aqua) o bot compra e entrega sozinho, sem repor estoque na mao. /addkey continua valendo como reserva manual.
+Adicionar na mao:
 Manda aqui no privado, trocando PLANO e SUA-KEY:
 /addkey PLANO SUA-KEY
 Planos: teste, 24h, 7d, 15d, 30d
