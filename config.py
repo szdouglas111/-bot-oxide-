@@ -191,15 +191,15 @@ def resolve_plan_id(plan_id: str) -> str:
     return PLAN_ALIASES.get(pid, pid)
 
 
-# Preços de REVENDA (aprovados 2026-12-12; subida aprovada 2026-12-16).
-RESELLER_PRICES = {"24h": 15.00, "7d": 50.00, "15d": 80.00, "30d": 110.00}
+# Preços de REVENDA Aqua (baixados e aprovados por Douglas 2026-12-26).
+RESELLER_PRICES = {"24h": 9.90, "7d": 39.90, "15d": 54.90, "30d": 74.90}
 
 # Pacote de entrada do revendedor (aprovado por Douglas 2026-12-22):
-# 1 key de cada plano de revenda; total R$ 255. Só candidatos com
+# 1 key de cada plano de revenda; total R$ 179,60. Só candidatos com
 # solicitação aprovada veem/compram; a área /revenda libera após o Pix.
 RESELLER_PACKAGE_PLAN_ID = "revenda_pacote"
 RESELLER_PACKAGE_PLANS = tuple(RESELLER_PRICES)  # ("24h", "7d", "15d", "30d")
-RESELLER_PACKAGE_PRICE = round(sum(RESELLER_PRICES.values()), 2)  # 255.00
+RESELLER_PACKAGE_PRICE = round(sum(RESELLER_PRICES.values()), 2)  # 179.60
 RESELLER_PACKAGE_LABEL = "Pacote de entrada do revendedor (1 key de cada plano)"
 
 REFERRAL_NOTE = ("A cada 2 indicações que comprarem, você ganha R$ 10 de "
