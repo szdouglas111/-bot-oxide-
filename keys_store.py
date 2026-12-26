@@ -138,26 +138,78 @@ def add_key(plan_id: str, key: str, bonus: str | None = None,
     return True
 
 
+def _used_keys_for_order(order_id: str, plan_id: str) -> list[str]:
+    """Keys manuais ja retiradas para este pedido/plano (keys_used.txt).
+
+    Guarda anti-dupla-entrega: retry de webhook depois de um pop nao
+    pode retirar uma segunda key do estoque para o mesmo pedido.
+    O bonus pareado nao fica gravado aqui, entao numa recuperacao ele
+    nao volta — mas a key entregue e a mesma, nunca outra.
+    """
+    used = []
+    try:
+        with open(KEYS_USED_FILE, encoding="utf-8") as f:
+            for line in f:
+                parts = line.rstrip("\n").split("\t")
+                if (len(parts) >= 5 and parts[1] == str(order_id)
+                        and parts[3] == plan_id):
+                    used.append(parts[4])
+    except FileNotFoundError:
+        return []
+    return used
+
+
+def pop_key_entries(order_id: str, telegram_id: int, plan_id: str,
+                    qty: int) -> list[tuple[str, "str | None",
+                                             "str | None"]] | None:
+    """Retira qty keys do plano, tudo ou nada, com bonus pareado.
+
+    Prioridade do estoque manual (pedido do Douglas 2026-12-26): so
+    retira se o estoque cobre a quantidade INTEIRA do pedido; parcial
+    nao sai (retorna None sem tocar no estoque) e quem chama tenta a
+    API do fornecedor. Idempotente por pedido: se este pedido ja
+    retirou keys deste plano (retry/crash), devolve as mesmas em vez
+    de retirar outras.
+    """
+    qty = int(qty or 1)
+    if qty < 1:
+        return None
+    with _lock:
+        existing = _used_keys_for_order(order_id, plan_id)
+        if len(existing) >= qty:
+            return [(k, None, None) for k in existing[:qty]]
+        if existing:
+            # Retirada parcial antiga p/ este pedido: nao misturar
+            # fontes nem entregar parcial sem controle.
+            return None
+        entries = _read_entries()
+        chosen_idx = [i for i, e in enumerate(entries)
+                      if e[0] == plan_id][:qty]
+        if len(chosen_idx) < qty:
+            return None
+        chosen = [entries[i] for i in chosen_idx]
+        remaining = [e for i, e in enumerate(entries)
+                     if i not in set(chosen_idx)]
+        _write_entries(remaining)
+        now = datetime.now(timezone.utc).isoformat()
+        with open(KEYS_USED_FILE, "a", encoding="utf-8") as f:
+            for _p, key, bonus, _validity in chosen:
+                marker = "\tbonus_gmail=sim" if bonus else ""
+                f.write(f"{now}\t{order_id}\t{telegram_id}\t{plan_id}\t{key}{marker}\n")
+        return [(key, bonus, validity)
+                for _p, key, bonus, validity in chosen]
+
+
 def pop_key_entry(order_id: str, telegram_id: int,
                   plan_id: str) -> tuple[str, str | None, str | None] | None:
     """Retira a primeira key do plano e retorna (key, bonus, validade).
 
     O bônus sai junto com a key (pareado) e nunca é registrado em
-    keys_used.txt — só a marca "bonus_gmail=sim".
+    keys_used.txt — só a marca "bonus_gmail=sim". Idempotente por
+    pedido/plano: retry devolve a mesma key ja retirada.
     """
-    with _lock:
-        entries = _read_entries()
-        for i, (p, key, bonus, validity) in enumerate(entries):
-            if p != plan_id:
-                continue
-            del entries[i]
-            _write_entries(entries)
-            now = datetime.now(timezone.utc).isoformat()
-            with open(KEYS_USED_FILE, "a", encoding="utf-8") as f:
-                marker = "\tbonus_gmail=sim" if bonus else ""
-                f.write(f"{now}\t{order_id}\t{telegram_id}\t{plan_id}\t{key}{marker}\n")
-            return key, bonus, validity
-    return None
+    entries = pop_key_entries(order_id, telegram_id, plan_id, 1)
+    return entries[0] if entries else None
 
 
 def pop_package_entries(order_id: str, telegram_id: int,
