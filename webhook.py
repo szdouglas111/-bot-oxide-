@@ -16,6 +16,7 @@ rodar no celular ou no computador de casa sem expor a porta.
 import json
 import logging
 import os
+import threading
 import time
 from datetime import datetime, timezone
 
@@ -285,8 +286,35 @@ def deliver_account(order: dict) -> None:
              order["order_id"], got["level"])
 
 
+# Serializa entregas: retry simultaneo do webhook nao pode retirar
+# duas keys manuais nem entregar duas vezes o mesmo pedido.
+_deliver_lock = threading.Lock()
+
+
 def deliver_key(order: dict) -> None:
-    """Entrega uma key do estoque e marca o pedido como entregue."""
+    with _deliver_lock:
+        _deliver_key(order)
+
+
+def _deliver_key(order: dict) -> None:
+    """Entrega uma key e marca o pedido como entregue.
+
+    Ordem aprovada pelo Douglas (2026-12-26): PRIMEIRO o estoque
+    manual dele (se cobre a quantidade inteira, com bonus pareado);
+    so quando o manual nao cobre, compra automatico na loja/API do
+    fornecedor com o saldo dele (MultiPanel, depois Aqua).
+    """
+    # Guarda anti-dupla-entrega: relê o pedido gravado; retry depois
+    # de entregue nao entrega (nem retira key) de novo.
+    try:
+        stored = orders_store.get_order(order["order_id"])
+    except Exception:
+        stored = None
+    if stored and (stored.get("status") == "delivered"
+                   or stored.get("key")):
+        log.info("Entrega repetida ignorada: pedido %s",
+                 order["order_id"])
+        return
     if order.get("reseller_package") or order.get("plan_id") == RESELLER_PACKAGE_PLAN_ID:
         deliver_reseller_package(order)
         return
@@ -298,37 +326,39 @@ def deliver_key(order: dict) -> None:
     stock_plan = plan.get("stock_plan", order["plan_id"])
     keys = []
     bonuses = []  # (gmail_bonus, validade) pareados com as keys entregues
-    # MultiPanel (etapa 1): so plano mapeado + API ligada, e so aqui,
-    # depois do Pix aprovado. Falha/sem saldo/pendente -> None e cai
-    # no estoque manual abaixo, com alerta privado pro Douglas.
     def _alert_admin_multipanel(texto):
         if ADMIN_TELEGRAM_ID:
             try:
                 send_telegram_message(int(ADMIN_TELEGRAM_ID), texto)
             except Exception:
                 log.exception("Falha avisar admin MultiPanel")
-    api_keys = multipanel_integration.try_api_keys(
-        dict(order, qty=qty), alert_admin=_alert_admin_multipanel)
+    # 1) Estoque manual do Douglas PRIMEIRO, tudo ou nada: so retira
+    # se cobre a quantidade inteira (key + Gmail bonus pareado juntos).
+    # Parcial nao sai do estoque.
+    manual_entries = keys_store.pop_key_entries(
+        order["order_id"], order["telegram_id"], stock_plan, qty)
     aqua_customer_text = ""
-    if api_keys:
-        keys = list(api_keys)
-    elif qty == 1:
-        # Aqua API (teste/24h/7d/15d/30d, incl. revendedor): compra
-        # com o saldo da carteira Aqua; falha -> estoque manual abaixo
-        # (com Gmail bonus pareado). Sem bonus na key da API.
-        got = aqua_integration.try_api_key(
-            order, alert_admin=_alert_admin_multipanel)
-        if got:
-            keys = [got[0]]
-            aqua_customer_text = got[1] or ""
-    for _ in range(qty if not keys else 0):
-        entry = keys_store.pop_key_entry(
-            order["order_id"], order["telegram_id"], stock_plan)
-        if entry:
-            k, bonus, validity = entry
+    if manual_entries:
+        for k, bonus, validity in manual_entries:
             keys.append(k)
             if bonus:
                 bonuses.append((bonus, validity))
+    else:
+        # 2) Manual nao cobre: compra automatico na loja/API do
+        # fornecedor com o saldo do Douglas, so depois do Pix
+        # aprovado. MultiPanel (plano mapeado) e depois Aqua.
+        api_keys = multipanel_integration.try_api_keys(
+            dict(order, qty=qty), alert_admin=_alert_admin_multipanel)
+        if api_keys:
+            keys = list(api_keys)
+        elif qty == 1:
+            # Aqua API (teste/24h/7d/15d/30d, incl. revendedor):
+            # compra com o saldo da carteira Aqua. Sem bonus na API.
+            got = aqua_integration.try_api_key(
+                order, alert_admin=_alert_admin_multipanel)
+            if got:
+                keys = [got[0]]
+                aqua_customer_text = got[1] or ""
     key = "\n".join(keys) if len(keys) == qty else None
     if not key:
         orders_store.update_order(order["order_id"], status="out_of_stock")
@@ -339,12 +369,18 @@ def deliver_key(order: dict) -> None:
             f"Pedido: {order['order_id']}")
         if ADMIN_TELEGRAM_ID:
             try:
+                partial = keys_store.count_available(stock_plan)
+                partial_txt = (
+                    f" Estoque manual parcial ({partial} de {qty}) "
+                    "NAO foi entregue, pra nao entregar incompleto."
+                    if 0 < partial < qty else "")
                 send_telegram_message(
                     int(ADMIN_TELEGRAM_ID),
                     f"🚨 Pagamento confirmado SEM estoque! "
                     f"Pedido {order['order_id']}, plano {order['plan_id']}, "
                     f"cliente id {order['telegram_id']}. "
-                    "Envie a key manualmente e reponha o estoque.")
+                    "Envie a key manualmente e reponha o estoque."
+                    + partial_txt)
             except requests.HTTPError:
                 log.exception("Falha ao avisar admin sobre venda sem estoque")
         log.warning("Pagamento aprovado sem estoque: %s", order["order_id"])
