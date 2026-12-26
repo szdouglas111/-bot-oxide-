@@ -6,6 +6,9 @@ Endpoints (do shop_bot.py do fornecedor):
   /v1/me       -> {ok, balance, currency}
   /v1/products -> {ok, balance, currency, keys:[{days, price}]}
   POST /v1/orders {product:"key", days, lang:"pt", max_price}
+  POST /v1/orders {product:"account", account_id, lang:"pt",
+       max_price} -> order.account {gmail, password,
+       login_minutes_left} (guia do fornecedor, print 2026-12-25)
        + header Idempotency-Key (mesma chave = nunca cobra 2x)
        -> {ok, order:{order_id, status, price, currency,
                       key:{code, customer_text}}}
@@ -136,17 +139,29 @@ class AquaClient:
         return result.get("order") or {}
 
     def order_key(self, days, max_price, idempotency_key):
-        """Compra 1 key; espera pending virar delivered (timeout curto).
+        return self._place_order(
+            {"product": "key", "days": int(days), "lang": LANG,
+             "max_price": float(max_price)}, idempotency_key)
+
+    def order_account(self, account_id, max_price, idempotency_key):
+        """Compra 1 conta level (guia 2026-12-25: product:"account"
+        + account_id da lista /v1/products, sempre max_price)."""
+        return self._place_order(
+            {"product": "account", "account_id": str(account_id),
+             "lang": LANG, "max_price": float(max_price)},
+            idempotency_key)
+
+    def _place_order(self, body, idempotency_key):
+        """POST /v1/orders; espera pending virar delivered.
 
         Retorna o dict do pedido. Levanta AquaError em erro claro
-        (price_changed/insufficient_funds/...) ou se continuar pending
-        apos o timeout (code="pending": a key pode ja ter sido
-        comprada; retry com a mesma Idempotency-Key nao cobra de novo).
+        (price_changed/sold_out/insufficient_funds/...) ou se
+        continuar pending apos o timeout (code="pending": pode ja
+        ter sido comprado; retry com a mesma Idempotency-Key nao
+        cobra de novo).
         """
         result = self._call(
-            "POST", "/v1/orders",
-            {"product": "key", "days": int(days), "lang": LANG,
-             "max_price": float(max_price)},
+            "POST", "/v1/orders", body,
             idempotency_key=idempotency_key)
         order = result.get("order") or {}
         waited = 0
