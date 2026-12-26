@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 import requests
 from flask import Flask, jsonify, request
 
+import aqua_api
+import aqua_integration
 import delivery_files
 import keys_store
 import multipanel_integration
@@ -81,6 +83,37 @@ def deliver_reseller_package(order: dict) -> None:
     liberado; o admin é avisado para entregar/liberar manualmente."""
     chosen = keys_store.pop_package_entries(
         order["order_id"], order["telegram_id"], RESELLER_PACKAGE_PLANS)
+    if not chosen:
+        # Aqua API: compra so os planos sem estoque manual (saldo da
+        # carteira Aqua), depois retira os manuais. Tudo ou nada.
+        def _alert_pkg(texto):
+            if ADMIN_TELEGRAM_ID:
+                try:
+                    send_telegram_message(int(ADMIN_TELEGRAM_ID), texto)
+                except Exception:
+                    log.exception("Falha avisar admin pacote Aqua")
+        missing = [p for p in RESELLER_PACKAGE_PLANS
+                   if keys_store.count_available(p) < 1]
+        bought = aqua_integration.try_api_package(
+            order, missing, alert_admin=_alert_pkg) if missing else None
+        if bought:
+            chosen = []
+            for plan_id in RESELLER_PACKAGE_PLANS:
+                if plan_id in bought:
+                    code, _txt = bought[plan_id]
+                    chosen.append((plan_id, code, None, None))
+                else:
+                    entry = keys_store.pop_key_entry(
+                        order["order_id"], order["telegram_id"], plan_id)
+                    if not entry:
+                        chosen = None
+                        break
+                    chosen.append((plan_id, entry[0], entry[1], entry[2]))
+            if not chosen:
+                _alert_pkg(
+                    f"⚠️ Pacote {order['order_id']}: comprei keys na "
+                    "Aqua mas o estoque manual sumiu no meio. Confira "
+                    "antes de entregar na mao para nao comprar de novo.")
     if not chosen:
         orders_store.update_order(order["order_id"], status="out_of_stock")
         send_telegram_message(
@@ -179,8 +212,18 @@ def deliver_key(order: dict) -> None:
                 log.exception("Falha avisar admin MultiPanel")
     api_keys = multipanel_integration.try_api_keys(
         dict(order, qty=qty), alert_admin=_alert_admin_multipanel)
+    aqua_customer_text = ""
     if api_keys:
         keys = list(api_keys)
+    elif qty == 1:
+        # Aqua API (teste/24h/7d/15d/30d, incl. revendedor): compra
+        # com o saldo da carteira Aqua; falha -> estoque manual abaixo
+        # (com Gmail bonus pareado). Sem bonus na key da API.
+        got = aqua_integration.try_api_key(
+            order, alert_admin=_alert_admin_multipanel)
+        if got:
+            keys = [got[0]]
+            aqua_customer_text = got[1] or ""
     for _ in range(qty if not keys else 0):
         entry = keys_store.pop_key_entry(
             order["order_id"], order["telegram_id"], stock_plan)
@@ -221,6 +264,11 @@ def deliver_key(order: dict) -> None:
         f"Plano: {plan.get('label', order['plan_id'])}\n\n"
         f"{chr(10).join(chr(96)+k+chr(96) for k in keys)}\n\n"
         "Guarde sua key com cuidado e não compartilhe com ninguém.")
+    if aqua_customer_text and keys and keys[0] not in aqua_customer_text:
+        safe = aqua_customer_text
+        for ch in ("*", "_", chr(96), "["):
+            safe = safe.replace(ch, "\\" + ch)
+        delivery_text += "\n\n" + safe
     if plan.get("ios"):
         if order["plan_id"] == "certificado":
             delivery_text += ("\n\n🔐 Esse é o seu certificado GBOX/ESIGN. "
@@ -377,7 +425,9 @@ def deliver_key(order: dict) -> None:
     # Estoque baixo: avisa o admin quando sobrar 1 ou 0.
     try:
         remaining = keys_store.count_available(stock_plan)
-        if remaining <= 1 and ADMIN_TELEGRAM_ID:
+        if remaining <= 1 and ADMIN_TELEGRAM_ID and not (
+                order["plan_id"] in aqua_integration.AQUA_PLANS
+                and aqua_api.api_enabled()):
             send_telegram_message(
                 int(ADMIN_TELEGRAM_ID),
                 f"⚠️ Estoque baixo no plano {order['plan_id']}: "
