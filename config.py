@@ -55,8 +55,8 @@ PLANS = {
         "duration": "30 dias",
         "price": 94.90,
     },
-    "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 2.00, "qty": 1, "stock_plan": "gmail"},
-    "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 15.00, "qty": 10, "stock_plan": "gmail"},
+    "gmail": {"label": "Gmail (1 unidade)", "duration": "gmail", "price": 1.00, "qty": 1, "stock_plan": "gmail"},
+    "gmail10": {"label": "Gmail lote 10", "duration": "gmail", "price": 7.90, "qty": 10, "stock_plan": "gmail"},
 }
 
 # Mods iPhone/iOS (aprovado por Douglas 2026-12-23): seção separada
