@@ -114,6 +114,11 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
     return InlineKeyboardMarkup(buttons)
 
 
+def _back_main_row(back_callback: str):
+    return [InlineKeyboardButton("⬅️ Voltar", callback_data=back_callback),
+            InlineKeyboardButton("🏠 Menu principal", callback_data="back_start")]
+
+
 def android_keyboard() -> InlineKeyboardMarkup:
     """Seção Android: só produto Android (Aqua root, Athena sem
     root e outros jogos Android). Nada de iPhone aqui."""
@@ -130,15 +135,14 @@ def android_keyboard() -> InlineKeyboardMarkup:
             "🎮 Outros jogos — Android",
             callback_data="og_menu:android",
             api_kwargs={"style": "success"})],
-        [InlineKeyboardButton("⬅️ Voltar", callback_data="back_start")],
+        _back_main_row("back_start"),
     ])
 
 
 def aqua_keyboard() -> InlineKeyboardMarkup:
     kb = plans_keyboard(plan_ids=("teste", "24h", "7d", "15d", "30d"))
     buttons = list(kb.inline_keyboard)
-    buttons.append([InlineKeyboardButton(
-        "⬅️ Voltar", callback_data="platform_android")])
+    buttons.append(_back_main_row("platform_android"))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -157,7 +161,7 @@ def ios_keyboard() -> InlineKeyboardMarkup:
         "🎮 Outros jogos — iPhone",
         callback_data="og_menu:ios",
         api_kwargs={"style": "success"})])
-    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data="back_start")])
+    buttons.append(_back_main_row("back_start"))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -171,7 +175,7 @@ def ios_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
             f"🍎 {IOS_MODS[mod_id]} — Acesso {p['duration']} · R$ {price}",
             callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
-    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data="ios_menu")])
+    buttons.append(_back_main_row("ios_menu"))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -185,13 +189,12 @@ def athena_android_keyboard() -> InlineKeyboardMarkup:
             f"🤖 ATHENA — Acesso {p['duration']} · R$ {price}",
             callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
-    buttons.append([InlineKeyboardButton(
-        "⬅️ Voltar", callback_data="platform_android")])
+    buttons.append(_back_main_row("platform_android"))
     return InlineKeyboardMarkup(buttons)
 
 
 OTHER_GAMES_MENU_TEXT = (
-    "🎮 OUTROS JOGOS\n\n"
+    "🎮 OUTROS JOGOS\nPasso 1 de 3: escolha seu aparelho\n\n"
     "Seu celular é Android ou iPhone? Toque na sua plataforma "
     "pra ver só os mods dela.\n\n"
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
@@ -200,14 +203,14 @@ OTHER_GAMES_MENU_TEXT = (
 def other_games_text(platform: str) -> str:
     if platform == "ios":
         return (
-            "🎮 OUTROS JOGOS — iPhone\n\n"
+            "🍎 iPhone › Outros jogos\nPasso 2 de 3: escolha o jogo\n\n"
             "Escolha o jogo. Pagamento via Pix e entrega automática "
             "aqui no bot.\n\n"
             "🍎 Mod de iPhone precisa de certificado GBOX/ESIGN "
             "vendido separado (seção 🍎 iPhone), sem jailbreak.\n"
             "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
     return (
-        "🎮 OUTROS JOGOS — Android\n\n"
+        "🤖 Android › Outros jogos\nPasso 2 de 3: escolha o jogo\n\n"
         "Escolha o jogo. Pagamento via Pix e entrega automática "
         "aqui no bot.\n\n"
         "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
@@ -231,14 +234,14 @@ def other_games_keyboard(platform: str | None = None) -> InlineKeyboardMarkup:
                 "🍎 Outros jogos — iPhone",
                 callback_data="og_menu:ios",
                 api_kwargs={"style": "success"})],
-            [InlineKeyboardButton("⬅️ Voltar", callback_data="back_start")],
+            _back_main_row("back_start"),
         ])
     buttons = [[InlineKeyboardButton(
         f"🎮 {name}", callback_data=f"og_game:{game_id}:{platform}",
         api_kwargs={"style": "success"})]
         for game_id, name in _games_for_platform(platform)]
     back = "platform_android" if platform == "android" else "ios_menu"
-    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data=back)])
+    buttons.append(_back_main_row(back))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -255,7 +258,7 @@ def other_game_mods_keyboard(game_id: str,
             f"{icon} {label}", callback_data=f"og_mod:{mod_id}",
             api_kwargs={"style": "success"})])
     back = f"og_menu:{platform}" if platform in ("android", "ios") else "og_menu"
-    buttons.append([InlineKeyboardButton("⬅️ Voltar", callback_data=back)])
+    buttons.append(_back_main_row(back))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -276,8 +279,7 @@ def other_game_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
             f"🔐 Certificado GBOX/ESIGN · R$ {cert_price}",
             callback_data="plan:certificado",
             api_kwargs={"style": "success"})])
-    buttons.append([InlineKeyboardButton(
-        "⬅️ Voltar", callback_data=f"og_game:{game}:{platform}")])
+    buttons.append(_back_main_row(f"og_game:{game}:{platform}"))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -288,7 +290,9 @@ def other_game_mod_text(mod_id: str) -> str:
         f"{PLANS[plans[d][0]]['duration']} R$ "
         f"{PLANS[plans[d][0]]['price']:.2f}".replace(".", ",")
         for d in sorted(plans))
-    lines = [f"🎮 {label} — {game_name}", "", prices, "",
+    crumb = "🍎 iPhone" if platform == "ios" else "🤖 Android"
+    lines = [f"{crumb} › {game_name} › {label}",
+             "Passo 3 de 3: escolha os dias", "", prices, "",
              "Pagamento via Pix e entrega automática aqui no bot."]
     if platform == "ios":
         lines.append(
@@ -308,7 +312,7 @@ def other_game_mod_text(mod_id: str) -> str:
 
 
 ANDROID_MENU_TEXT = (
-    "🤖 O ÚLTIMO OXIDE — Android\n\n"
+    "🤖 Android\nPasso 2 de 3: escolha o mod ou jogo\n\n"
     "Só hacks para Android aqui. Escolha:\n"
     "🔑 AQUA Oxide — COM ROOT\n"
     "🤖 ATHENA Oxide — SEM ROOT\n"
@@ -317,7 +321,7 @@ ANDROID_MENU_TEXT = (
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
 
 AQUA_MENU_TEXT = (
-    "🔑 AQUA OXIDE Android — COM ROOT\n\n"
+    "🤖 Android › Aqua com root\nPasso 3 de 3: escolha os dias\n\n"
     "Só para aparelho Android COM ROOT.\n"
     "Teste 1 dia R$ 15,00 · 24h R$ 14,90 · 7 dias R$ 54,90 · "
     "15 dias R$ 69,90 · 30 dias R$ 94,90\n\n"
@@ -327,7 +331,7 @@ AQUA_MENU_TEXT = (
     "Sem root? Volte e escolha o ATHENA sem root.")
 
 ATHENA_ANDROID_MENU_TEXT = (
-    "🤖 ATHENA OXIDE ANDROID — SEM ROOT\n\n"
+    "🤖 Android › Athena sem root\nPasso 3 de 3: escolha os dias\n\n"
     "Sem root e sem desbloquear o bootloader.\n"
     "Preço de lançamento:\n"
     "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n\n"
@@ -339,7 +343,7 @@ ATHENA_ANDROID_MENU_TEXT = (
 
 
 IOS_MENU_TEXT = (
-    "🍎 O ÚLTIMO OXIDE — iPhone\n\n"
+    "🍎 iPhone\nPasso 2 de 3: escolha o mod ou jogo\n\n"
     "Só hacks para iPhone aqui. Escolha o produto:\n"
     "Mods Oxide iOS: 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
     "Certificado GBOX/ESIGN: R$ 29,90\n"
@@ -360,7 +364,7 @@ def welcome_text() -> str:
         "🎮 *O ÚLTIMO OXIDE* | Vendas, novidades e suporte.",
         "Atendimento rápido para nossos clientes!",
         "",
-        "Seu celular é Android ou iPhone? Toque na sua plataforma:",
+        "Passo 1 de 3: escolha seu aparelho — Android ou iPhone?",
         "🤖 Android — Aqua com root, Athena sem root e outros jogos Android.",
         "🍎 iPhone — mods iOS, certificado e outros jogos iPhone.",
         "",
@@ -456,8 +460,9 @@ async def gmail_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
         "📧 Gmail avulso, com entrega automática aqui no bot.\n"
         "Escolha 1 unidade ou o lote com 10:",
-        reply_markup=plans_keyboard(
-            update.effective_user.id, plan_ids=("gmail", "gmail10")))
+        reply_markup=InlineKeyboardMarkup(
+            list(plans_keyboard(plan_ids=("gmail", "gmail10")).inline_keyboard)
+            + [_back_main_row("back_start")]))
 
 
 async def contas_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -845,6 +850,59 @@ async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text("\n".join(lines))
 
 
+def _plan_platform_label(plan_id: str, plan: dict) -> str:
+    if plan.get("ios"):
+        return "🍎 iPhone"
+    if plan.get("other_game"):
+        return "🍎 iPhone" if plan.get("platform") == "ios" else "🤖 Android"
+    if plan_id in ("gmail", "gmail10"):
+        return "📧 Gmail (qualquer aparelho)"
+    return "🤖 Android"
+
+
+def _plan_back_callback(plan_id: str, plan: dict) -> str:
+    if plan.get("other_game"):
+        return f"og_mod:{plan['mod']}"
+    if plan.get("android_sem_root"):
+        return "athena_android_menu"
+    if plan_id == "certificado":
+        return "ios_menu"
+    if plan.get("ios"):
+        return f"ios_mod:{plan['mod']}"
+    if plan_id in ("gmail", "gmail10"):
+        return "back_start"
+    return "aqua_menu"
+
+
+def _confirm_keyboard(plan_id: str, plan: dict) -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            "✅ Confirmar e gerar Pix",
+            callback_data=f"plan_confirm:{plan_id}",
+            api_kwargs={"style": "success"})],
+        [InlineKeyboardButton(
+            "⬅️ Voltar", callback_data=_plan_back_callback(plan_id, plan)),
+         InlineKeyboardButton("🏠 Menu principal", callback_data="back_start")],
+    ])
+
+
+def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
+    price = plan["price"]
+    discount_note = ""
+    if plan_id in ("7d", "15d", "30d") and referrals.credits_for(user_id) > 0:
+        price = round(price - 10.0, 2)
+        discount_note = "\n🎁 Desconto de indicação de R$ 10 aplicado."
+    return (
+        "🧾 Confira antes de pagar\n\n"
+        f"Aparelho: {_plan_platform_label(plan_id, plan)}\n"
+        f"Produto: {plan['label']}\n"
+        f"Acesso: {plan['duration']}\n"
+        f"Preço: R$ {price:.2f}".replace(".", ",")
+        + discount_note
+        + "\n\nTocando em Confirmar, eu gero o Pix. "
+          "A key chega aqui automaticamente depois do pagamento.")
+
+
 async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
@@ -885,7 +943,8 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "\n⚠️ ULTIMA iOS está congelado/em atualização no momento; "
             "sem estoque não gera Pix. Sem garantia contra ban.")
         await query.message.reply_text(
-            f"🍎 {IOS_MODS[mod_id]} OXIDE iOS — escolha o acesso:\n"
+            f"🍎 iPhone › {IOS_MODS[mod_id]}\n"
+            "Passo 3 de 3: escolha os dias\n"
             "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90"
             + warning,
             reply_markup=ios_mod_keyboard(mod_id))
@@ -915,7 +974,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         note = ("🍎 iPhone precisa de certificado GBOX/ESIGN separado."
                 if platform == "ios" else "🤖 Só mods Android aqui.")
         await query.message.reply_text(
-            f"🎮 {dict(OTHER_GAMES)[game_id]} — escolha o mod:\n" + note,
+            ("🍎 iPhone" if platform == "ios" else "🤖 Android")
+            + f" › Outros jogos › {dict(OTHER_GAMES)[game_id]}\n"
+            "Passo 2 de 3: escolha o mod\n" + note,
             reply_markup=other_game_mods_keyboard(game_id, platform))
         return
     if query.data.startswith("og_mod:"):
@@ -1012,6 +1073,26 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await query.message.reply_text("A área de revenda é só para revendedores autorizados.")
             return
         await query.message.reply_text(reseller_text(), reply_markup=reseller_keyboard())
+        return
+    if query.data.startswith("plan:"):
+        plan_id = query.data.split(":", 1)[1]
+        plan = PLANS.get(plan_id)
+        if not plan:
+            await query.message.reply_text("Plano não encontrado. Use /start.")
+            return
+        if plan_id == "teste":
+            previous = orders_store.list_orders_for_user(user.id)
+            if any(o.get("status") in ("paid", "delivered") for o in previous):
+                await query.message.reply_text(
+                    "A primeira compra para testar é só para quem ainda não "
+                    "comprou. Como você já comprou, escolha o plano de "
+                    + f"24 horas — R$ {PLANS['24h']['price']:.2f}".replace(
+                        ".", ",")
+                    + ", ou outro plano no /start.")
+                return
+        await query.message.reply_text(
+            _confirm_text(user.id, plan_id, plan),
+            reply_markup=_confirm_keyboard(plan_id, plan))
         return
     is_reseller_order = query.data.startswith("revplan:")
     if is_reseller_order and not await _reseller_gate(update, context, user.id):
