@@ -229,7 +229,7 @@ ATHENA_ANDROID_MENU_TEXT = (
     "🤖 ATHENA OXIDE ANDROID — SEM ROOT\n\n"
     "Sem root e sem desbloquear o bootloader.\n"
     "Preço de lançamento:\n"
-    "1 dia R$ 20,00 · 7 dias R$ 59,90 · 30 dias R$ 119,90\n\n"
+    "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "Depois da compra você recebe a key e o passo a passo "
     "de instalação. Suporte no grupo oficial.\n\n"
@@ -240,8 +240,8 @@ ATHENA_ANDROID_MENU_TEXT = (
 IOS_MENU_TEXT = (
     "🍎 O ÚLTIMO OXIDE — iPhone / iOS\n\n"
     "Escolha o produto:\n"
-    "Todos os mods: 1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169\n"
-    "Certificado GBOX/ESIGN: R$ 39,90\n\n"
+    "Todos os mods: 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
+    "Certificado GBOX/ESIGN: R$ 29,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
     "suporte no grupo oficial.\n\n"
@@ -763,7 +763,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
         await query.message.reply_text(
             f"🍎 {IOS_MODS[mod_id]} OXIDE iOS — escolha o acesso:\n"
-            "1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169",
+            "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90",
             reply_markup=ios_mod_keyboard(mod_id))
         return
     if query.data == "og_menu":
