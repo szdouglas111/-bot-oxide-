@@ -23,7 +23,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 
 📦 Ver estoque: /estoque
 🔌 Aqua (saldo da carteira e venda automatica teste/24h/7d/15d/30d): /aqua
-🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado + outros jogos): /multipanel\n🎮 Outros jogos (PUBG, Valorant, Delta Force, Counterflame, COD Mobile): venda automatica pelo saldo do MultiPanel; estoque manual opcional com /addkey PLANO SUA-KEY (planos no /estoque)
+🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado + outros jogos): /multipanel\n🎮 Menu do cliente separado por plataforma: /start > 🤖 Android (Aqua root, Athena sem root, outros jogos Android) ou 🍎 iPhone (Athena/Ultima iOS, certificado, outros jogos iPhone); atalhos /android, /iphone, /outrosjogos. Outros jogos: venda automatica pelo saldo do MultiPanel; estoque manual opcional com /addkey PLANO SUA-KEY (planos no /estoque)
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
 🤖 Athena Android sem root: /addkey aa1 SUA-KEY (aa7 = 7 dias, aa30 = 30 dias)
