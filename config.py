@@ -66,7 +66,7 @@ IOS_MODS = {
     "athena": "ATHENA",
     "ultima": "ULTIMA",
 }
-IOS_PRICES = {1: 29.00, 7: 85.00, 30: 169.00}
+IOS_PRICES = {1: 14.90, 7: 54.90, 30: 99.90}  # baixado 2026-12-25
 for _mod_id, _mod_name in IOS_MODS.items():
     for _days, _price in IOS_PRICES.items():
         _dur = "1 dia" if _days == 1 else f"{_days} dias"
@@ -80,7 +80,7 @@ for _mod_id, _mod_name in IOS_MODS.items():
 PLANS["certificado"] = {
     "label": "Certificado GBOX/ESIGN (iPhone)",
     "duration": "certificado",
-    "price": 39.90,
+    "price": 29.90,  # certificado, baixado 2026-12-25
     "ios": True,
     "mod": "certificado",
 }
@@ -90,7 +90,7 @@ PLANS["certificado"] = {
 # lançamento. Estoque por plano: athenaandroid1/7/30 (distinto dos
 # pools iPhone athena1/7/30). Entrega só com instruções, sem os
 # arquivos de root Android nem arquivos iOS.
-ATHENA_ANDROID_PRICES = {1: 20.00, 7: 59.90, 30: 119.90}  # 1 dia R$20 aprovado 2026-12-25
+ATHENA_ANDROID_PRICES = {1: 14.90, 7: 54.90, 30: 99.90}  # baixado 2026-12-25
 for _days, _price in ATHENA_ANDROID_PRICES.items():
     _dur = "1 dia" if _days == 1 else f"{_days} dias"
     PLANS[f"athenaandroid{_days}"] = {
