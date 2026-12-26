@@ -933,14 +933,25 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
           "A key chega aqui automaticamente depois do pagamento.")
 
 
-async def _contas_menu(query) -> None:
+async def _contas_menu(query, context=None) -> None:
     """Contas level da Aqua: levels/precos ao vivo da API,
-    compra automatica direto do fornecedor apos o Pix."""
+    compra automatica direto do fornecedor apos o Pix.
+    Nunca deixa a tela carregando: timeout curto + mensagem clara."""
     try:
-        offers, balance, warranty = await asyncio.to_thread(
-            aqua_integration.fetch_account_offers)
+        offers, balance, warranty = await asyncio.wait_for(
+            asyncio.to_thread(aqua_integration.fetch_account_offers),
+            timeout=12)
     except Exception:
+        log.exception("Falha buscar contas level na Aqua")
         offers, balance, warranty = {}, None, None
+        if context is not None and ADMIN_TELEGRAM_ID:
+            try:
+                await context.bot.send_message(
+                    chat_id=int(ADMIN_TELEGRAM_ID),
+                    text=("⚠️ Cliente abriu Contas level e a Aqua "
+                          "não respondeu (timeout/erro). Confira /aqua."))
+            except Exception:
+                log.exception("Falha avisar admin contas Aqua")
     if not offers:
         await query.message.reply_text(
             "👤 Contas level Oxide\nSem conta em estoque agora. "
@@ -965,7 +976,11 @@ async def _contas_menu(query) -> None:
 
 async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
-    await query.answer()
+    if (query.data or "").startswith(("contas_menu", "conta_lv:",
+                                       "conta_confirm:")):
+        await query.answer("⏳ Carregando contas...")
+    else:
+        await query.answer()
     user = query.from_user
 
     if await _app_callback(update, context):
@@ -985,14 +1000,15 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             AQUA_MENU_TEXT, reply_markup=aqua_keyboard())
         return
     if query.data == "contas_menu":
-        await _contas_menu(query)
+        await _contas_menu(query, context)
         return
     if query.data.startswith("conta_lv:"):
         # Confirmacao com preco ao vivo da conta mais barata do level.
         try:
             level = int(query.data.split(":", 1)[1])
-            cand, balance, warranty = await asyncio.to_thread(
-                aqua_integration.cheapest_account, level)
+            cand, balance, warranty = await asyncio.wait_for(
+                asyncio.to_thread(aqua_integration.cheapest_account,
+                                  level), timeout=12)
         except Exception:
             level, cand, balance, warranty = None, None, None, None
         if not cand:
@@ -1034,8 +1050,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
         try:
             level = int(query.data.split(":", 1)[1])
-            cand, balance, warranty = await asyncio.to_thread(
-                aqua_integration.cheapest_account, level)
+            cand, balance, warranty = await asyncio.wait_for(
+                asyncio.to_thread(aqua_integration.cheapest_account,
+                                  level), timeout=12)
         except Exception:
             level, cand, balance = None, None, None
         can_sell = bool(cand) and balance is not None
