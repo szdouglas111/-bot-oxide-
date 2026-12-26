@@ -27,6 +27,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
 🤖 Athena Android sem root: /addkey aa1 SUA-KEY (aa7 = 7 dias, aa30 = 30 dias)
+🛡️ Jarvis Android Lite 1 dia: venda automatica MultiPanel; manual /addkey jarvisandroid1 SUA-KEY
 🍎 iPhone: /addkey athena1 SUA-KEY · /addkey ultima1 SUA-KEY · /addkey certificado CODIGO
 📧 Gmail: /addkey gmail EMAIL:SENHA · vários: /addlote + lista
 🗑️ Tirar a última adicionada: /removerultima PLANO
