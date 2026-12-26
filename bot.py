@@ -1550,6 +1550,15 @@ def _extract_key_from_supplier_text(text):
         r"([A-Za-z0-9][A-Za-z0-9._-]{2,})", raw)
     if m:
         return m.group(1).strip("`.,;"), bonus, validity, None
+    # Formato novo do fornecedor (26/12): cabecalho "Key Root, 1 dia"
+    # (sem dois-pontos) e o codigo sozinho na linha seguinte, seguido
+    # de instrucoes/link. Sem isto, o link das instrucoes fazia a
+    # extracao recusar a key como "link".
+    m2 = re.search(
+        r"(?im)^[^\n]*\bkey(?:\s+root)?\b[^\n]*$\s*^\s*`?"
+        r"([A-Za-z0-9][A-Za-z0-9._-]{3,})`?\s*$", raw)
+    if m2:
+        return m2.group(1).strip("`.,;"), bonus, validity, None
     if re.search(r"(://|\bwww\.|\bt\.me/)", raw, re.IGNORECASE) \
             or raw.startswith("@"):
         return None, bonus, validity, "link"
@@ -1674,7 +1683,7 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
         # Reconstroi args do texto cru: quebra de linha/tab viram espaço,
         # então "/addkey aa1\nKEY" e "/addkey\naa1 KEY" funcionam igual.
         tokens = raw.split()
-        if tokens and tokens[0].lower().startswith("/addkey"):
+        if tokens and tokens[0].lower().lstrip("/").startswith("addkey"):
             context.args = tokens[1:]
         await _addkey_cmd_inner(update, context)
     except Exception:
@@ -2533,6 +2542,32 @@ async def ai_reply(update: Update,
         return
     if text_in.startswith("/"):
         return
+    # Dono mandou comando de estoque SEM a barra ("addkey 24h" + texto
+    # do fornecedor): executa o comando de verdade. Sem isto caia na IA,
+    # que inventava "key adicionada com sucesso" sem adicionar nada
+    # (bug 26/12). So dono, so privado (key nao se expoe no grupo).
+    if (msg.text and update.effective_user
+            and is_admin(update.effective_user.id)):
+        m_cmd = re.match(r"\s*(addkey|removerultima|addlote)\b",
+                         text_in, re.IGNORECASE)
+        if m_cmd:
+            if msg.chat.type != "private":
+                await msg.reply_text(
+                    "Chefe, comando de estoque é só no privado do bot, "
+                    "pra não expor key no grupo. Manda lá: /"
+                    + m_cmd.group(1).lower() + " ...")
+                _mark_ai_answered(msg)
+                return
+            context.args = text_in.split()[1:]
+            cmd = m_cmd.group(1).lower()
+            if cmd == "addkey":
+                await addkey_cmd(update, context)
+            elif cmd == "removerultima":
+                await removerultima_cmd(update, context)
+            else:
+                await addlote_cmd(update, context)
+            _mark_ai_answered(msg)
+            return
     # Manual do dono: Douglas perguntando como faz algo no bot
     # ("como adiciono o Athena?", "esqueci o comando") recebe o passo
     # a passo determinístico. Só o dono; no grupo, só o aviso pra
