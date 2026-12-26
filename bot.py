@@ -821,10 +821,11 @@ async def _app_callback(update, context):
         target = app["user_id"]
         if approve:
             # Aprovado != revendedor ainda: libera só após pagar o pacote
-            # de entrada (1 key de cada plano, R$ 255) — ver webhook.
+            # de entrada (1 key de cada plano) — ver webhook.
+            total = f"{RESELLER_PACKAGE_PRICE:.2f}".replace(".", ",")
             await query.message.reply_text(
                 f"✅ Solicitação de {target} aprovada. Ele recebeu o botão "
-                "do pacote de entrada (1 key de cada plano, R$ 255,00); "
+                f"do pacote de entrada (1 key de cada plano, R$ {total}); "
                 "a área /revenda libera só depois do pagamento.\n"
                 + resellers.WARNING)
             try: await context.bot.send_message(chat_id=target,
