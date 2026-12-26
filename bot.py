@@ -27,6 +27,8 @@ from telegram.ext import (Application, CallbackQueryHandler, CommandHandler,
                           ContextTypes, MessageHandler, filters)
 
 import ai_chat
+import aqua_api
+import aqua_integration
 import daily_post
 import delivery_files
 import keys_store
@@ -810,6 +812,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             return
         missing = [p for p in RESELLER_PACKAGE_PLANS
                    if keys_store.count_available(p) < 1]
+        if missing and await asyncio.to_thread(
+                aqua_integration.package_can_sell, missing):
+            missing = []  # faltantes saem da carteira Aqua na entrega
         if missing:
             await query.message.reply_text(
                 "No momento falta key em estoque para montar o pacote "
@@ -823,7 +828,8 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                               "pacote de entrada do revendedor, mas "
                               f"falta estoque em: {', '.join(missing)}. "
                               f"Candidato: {user.first_name} "
-                              f"(id {user.id}). Reponha com /addkey."))
+                              f"(id {user.id}). Reponha com /addkey ou "
+                              "recarregue a carteira Aqua (/aqua)."))
                 except Exception:
                     log.exception("Falha avisar admin estoque pacote")
             return
@@ -898,6 +904,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             < plan.get("qty", 1)
             and not await asyncio.to_thread(
                 multipanel_integration.api_can_sell,
+                plan_id, plan.get("qty", 1))
+            and not await asyncio.to_thread(
+                aqua_integration.api_can_sell,
                 plan_id, plan.get("qty", 1))):
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
@@ -909,7 +918,8 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                     text=(f"⚠️ Cliente tentou comprar {plan['label']} "
                           f"(plano {plan_id}), mas o estoque está zerado. "
                           f"Cliente: {user.first_name} (id {user.id}). "
-                          f"Adicione keys com /addkey {plan_id} SUA-KEY"))
+                          f"Adicione keys com /addkey {plan_id} SUA-KEY "
+                          "ou confira o saldo da Aqua com /aqua."))
             except Exception:
                 log.exception("Falha ao avisar admin sobre estoque zerado")
         return
@@ -994,7 +1004,9 @@ def _format_stock(counts, bonus_counts, used):
           ("ultima1", None), ("ultima7", None), ("ultima30", None),
           ("certificado", None)]),
     ]
-    lines = ["📦 ESTOQUE", "🟢 tem · 🔴 zerado"]
+    lines = ["📦 ESTOQUE", "🟢 tem · 🔴 zerado",
+             "🔌 Aqua zerado ainda vende se tiver saldo na carteira "
+             "Aqua (vê em /aqua); MultiPanel idem (/multipanel)."]
     shown = {"gmail", "gmail10"}
     for title, items in groups:
         lines += ["", title]
@@ -1901,6 +1913,36 @@ async def multipanel_cmd(update: Update,
         await update.message.reply_text(chunk)
 
 
+async def aqua_cmd(update: Update,
+                   context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/aqua: saldo da carteira Aqua + custo por plano. So Douglas,
+    so privado. Nao mostra a chave da API."""
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Ve no privado do bot, Douglas, pra ninguem ver saldo/custo.")
+        return
+    if not aqua_api.api_key_configured():
+        await update.message.reply_text(
+            "⚠️ AQUA_API_KEY nao esta no Render (Environment). "
+            "Sem ela a venda automatica da Aqua fica desligada.")
+        return
+    await update.message.reply_text("🔌 Consultando a Aqua...")
+    try:
+        report = await asyncio.to_thread(aqua_integration.fetch_report)
+    except aqua_api.AquaError as exc:
+        await update.message.reply_text(
+            f"⚠️ Aqua nao respondeu: {exc.code} {exc.message}".strip())
+        return
+    except Exception:
+        log.exception("Falha no /aqua")
+        await update.message.reply_text(
+            "⚠️ Deu erro consultando a Aqua. Tenta de novo.")
+        return
+    await update.message.reply_text(report)
+
+
 async def manual_dono_cmd(update: Update,
                           context: ContextTypes.DEFAULT_TYPE) -> None:
     """Manual do dono (/manual, /ajudadono): só Douglas, só no privado."""
@@ -2287,6 +2329,7 @@ def main() -> None:
     app.add_handler(CommandHandler("ajudadono", manual_dono_cmd))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("multipanel", multipanel_cmd))
+    app.add_handler(CommandHandler("aqua", aqua_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
     app.add_handler(CommandHandler("addlote", addlote_cmd))
