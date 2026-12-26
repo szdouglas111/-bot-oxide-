@@ -102,6 +102,9 @@ def plans_keyboard(user_id=None, plan_ids=None) -> InlineKeyboardMarkup:
         buttons.append([InlineKeyboardButton(
             label, callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton(
+        "👤 Contas level Oxide", callback_data="contas_menu",
+        api_kwargs={"style": "success"})])
     if user_id is not None and resellers.is_reseller(user_id):
         buttons.append([InlineKeyboardButton(
             "🤝 Área do revendedor", callback_data="revenda_menu")])
@@ -930,6 +933,36 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
           "A key chega aqui automaticamente depois do pagamento.")
 
 
+async def _contas_menu(query) -> None:
+    """Contas level da Aqua: levels/precos ao vivo da API.
+    Pedido automatico aguardando formato confirmado do fornecedor."""
+    try:
+        offers, balance, warranty = await asyncio.to_thread(
+            aqua_integration.fetch_account_offers)
+    except Exception:
+        offers, balance, warranty = {}, None, None
+    if not offers:
+        await query.message.reply_text(
+            "👤 Contas level Oxide\nSem conta em estoque agora. "
+            "Volte daqui a pouco ou fale com o suporte.",
+            reply_markup=InlineKeyboardMarkup([_back_main_row("back_start")]))
+        return
+    rows = []
+    for level in sorted(offers, reverse=True):
+        o = offers[level]
+        price = f"{o['price_brl']:.2f}".replace(".", ",")
+        rows.append([InlineKeyboardButton(
+            f"👤 Conta level {level} · R$ {price}",
+            callback_data=f"conta_lv:{level}",
+            api_kwargs={"style": "success"})])
+    rows.append(_back_main_row("back_start"))
+    await query.message.reply_text(
+        "👤 Contas level Oxide\nEscolha o level. Conta com Gmail "
+        "temporário, validade curta, garantia de "
+        f"{warranty or 120} minutos, sem garantia contra ban.",
+        reply_markup=InlineKeyboardMarkup(rows))
+
+
 async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     query = update.callback_query
     await query.answer()
@@ -950,6 +983,22 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if query.data == "aqua_menu":
         await query.message.reply_text(
             AQUA_MENU_TEXT, reply_markup=aqua_keyboard())
+        return
+    if query.data == "contas_menu":
+        await _contas_menu(query)
+        return
+    if query.data.startswith("conta_lv:"):
+        level = query.data.split(":", 1)[1]
+        await query.message.reply_text(
+            f"👤 Conta Oxide level {level}\n"
+            "⚠️ Conta feita com Gmail temporário, validade curta, "
+            "garantia de 120 minutos e sem garantia contra ban "
+            "usando hack. Entre no jogo logo após receber e vincule "
+            "um segundo login seu.\n"
+            "A compra automática aqui no bot está sendo ligada; "
+            "para comprar agora, fale com o Douglas no WhatsApp: "
+            "https://wa.me/5549999617665",
+            reply_markup=InlineKeyboardMarkup([_back_main_row("contas_menu")]))
         return
     if query.data == "jarvis_menu":
         await query.message.reply_text(
