@@ -83,7 +83,7 @@ def try_api_key(order, client=None, alert_admin=None):
     plan_id = str(order.get("plan_id", "")).lower()
     if plan_id not in AQUA_PLANS or not aqua_api.api_enabled():
         return None
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     try:
         return _buy_one(order["order_id"], plan_id, client, alert_admin)
     except Exception:
@@ -102,7 +102,7 @@ def try_api_package(order, missing_plans, client=None, alert_admin=None):
     if len(missing) != len(list(missing_plans)) or \
             not aqua_api.api_enabled():
         return None
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     bought = {}
     for plan_id in missing:
         got = _buy_one(order["order_id"], plan_id, client, alert_admin)
@@ -124,6 +124,19 @@ _CACHE_TTL_S = 60
 _CACHE_ERR_TTL_S = 15
 _cache = {"at": 0.0, "client_id": None, "snapshot": None, "error": None}
 _cache_lock = threading.Lock()
+
+
+_default_client = None
+
+
+def _shared_client():
+    """Cliente padrao unico: sem isso cada chamada criava um cliente
+    novo, o cache de 60s nunca acertava e cada toque no bot batia
+    na Aqua do zero (tela carregando por muito tempo)."""
+    global _default_client
+    if _default_client is None:
+        _default_client = aqua_api.AquaClient()
+    return _default_client
 
 
 def clear_cache():
@@ -184,7 +197,7 @@ def api_can_sell(plan_id, qty=1, client=None, now=None) -> bool:
     plan_id = str(plan_id or "").lower()
     if plan_id not in AQUA_PLANS or not aqua_api.api_enabled():
         return False
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     try:
         snapshot = _snapshot(client, now=now)
     except aqua_api.AquaError as exc:
@@ -200,7 +213,7 @@ def package_can_sell(missing_plans, client=None, now=None) -> bool:
         return False
     if not aqua_api.api_enabled():
         return False
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     try:
         snapshot = _snapshot(client, now=now)
     except aqua_api.AquaError as exc:
@@ -285,7 +298,7 @@ def _catalog_lines(snapshot):
 
 
 def fetch_report(client=None):
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     return format_report(client.products())
 
 
@@ -334,7 +347,7 @@ def account_offers(products):
 def fetch_account_offers(client=None):
     """(offers, balance, warranty_minutes) ou levanta AquaError.
     Cache de 60s do snapshot (guia: atualizar a cada 30-60s)."""
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     products = _snapshot(client)
     return (account_offers(products), products.get("balance"),
             products.get("warranty_minutes"))
@@ -363,7 +376,7 @@ def account_candidates(products, level, max_price=None):
 def cheapest_account(level, client=None):
     """(candidato, balance, warranty) da conta mais barata do level
     no snapshot (cache 60s), ou (None, balance, warranty)."""
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     products = _snapshot(client)
     cands = account_candidates(products, level)
     return (cands[0] if cands else None, products.get("balance"),
@@ -386,7 +399,7 @@ def try_api_account(order, client=None, alert_admin=None):
                f"⚠️ Pedido de conta {order.get('order_id')} sem "
                "level/max_price gravado; entregue na mao.")
         return None
-    client = client or aqua_api.AquaClient()
+    client = client or _shared_client()
     tried = set()
     last_code = "sold_out"
     for attempt in range(2):
