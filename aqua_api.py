@@ -71,7 +71,8 @@ def make_ref(order_id, plan_id=None) -> str:
 
 class AquaClient:
     def __init__(self, api_key=None, transport=None, sleep=time.sleep,
-                 poll_interval_s=8, poll_timeout_s=120, retries=3):
+                 poll_interval_s=8, poll_timeout_s=120, retries=3,
+                 request_timeout_s=15):
         self._api_key = (api_key if api_key is not None
                          else os.environ.get("AQUA_API_KEY", "")).strip()
         # transport(method, url, body, headers) -> dict JSON (testes).
@@ -80,6 +81,7 @@ class AquaClient:
         self.poll_interval_s = poll_interval_s
         self.poll_timeout_s = poll_timeout_s
         self.retries = max(1, int(retries))
+        self.request_timeout_s = request_timeout_s
 
     # ---------------- transporte ----------------
     def _http(self, method, url, body, headers):
@@ -89,7 +91,7 @@ class AquaClient:
             headers={"Content-Type": "application/json",
                      "User-Agent": "oultimooxide-bot/1.0", **headers})
         try:
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=self.request_timeout_s) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as exc:
             try:
@@ -103,12 +105,13 @@ class AquaClient:
         except Exception:
             return {"ok": False, "error": "network"}
 
-    def _call(self, method, path, body=None, idempotency_key=None):
+    def _call(self, method, path, body=None, idempotency_key=None,
+              retries=None):
         headers = {"Authorization": "Bearer " + self._api_key}
         if idempotency_key:
             headers["Idempotency-Key"] = idempotency_key
         last = None
-        for attempt in range(self.retries):
+        for attempt in range(retries or self.retries):
             try:
                 result = self._transport(method, API_URL + path,
                                          body, headers)
@@ -121,17 +124,17 @@ class AquaClient:
             last = AquaError(result.get("error"),
                              result.get("message"),
                              price=result.get("price"))
-            if not last.temporary or attempt == self.retries - 1:
+            if not last.temporary or attempt == (retries or self.retries) - 1:
                 raise last
             self._sleep(2 * (attempt + 1))
         raise last  # pragma: no cover
 
     # ---------------- endpoints ----------------
     def me(self):
-        return self._call("GET", "/v1/me")
+        return self._call("GET", "/v1/me", retries=1)
 
     def products(self):
-        return self._call("GET", "/v1/products")
+        return self._call("GET", "/v1/products", retries=1)
 
     def order_status(self, order_id):
         result = self._call(
