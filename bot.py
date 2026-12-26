@@ -1505,12 +1505,12 @@ async def welcome(update: Update,
         await msg.reply_text(
             f"Bem-vindo(a), {name}! 👋\n"
             "🔥 O ÚLTIMO OXIDE — key AQUA para Oxide (Android com root)\n"
-            f"💰 Teste R$ {PLANS['teste']['price']:.0f} · "
-            f"24h R$ {PLANS['24h']['price']:.0f} · "
-            f"7 dias R$ {PLANS['7d']['price']:.0f} · "
-            f"15 dias R$ {PLANS['15d']['price']:.0f} · "
-            f"30 dias R$ {PLANS['30d']['price']:.0f}\n"
-            "🛒 Comprar com entrega automática: @oultimooxide_bot\n"
+            + ("💰 Teste R$ %.2f · 24h R$ %.2f · 7 dias R$ %.2f · "
+             "15 dias R$ %.2f · 30 dias R$ %.2f\n" % (
+                 PLANS['teste']['price'], PLANS['24h']['price'],
+                 PLANS['7d']['price'], PLANS['15d']['price'],
+                 PLANS['30d']['price'])).replace(".", ",")
+            + "🛒 Comprar com entrega automática: @oultimooxide_bot\n"
             "❓ Dúvida? Pergunta aqui no grupo que a gente responde.")
 
 
