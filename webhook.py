@@ -191,10 +191,84 @@ def deliver_reseller_package(order: dict) -> None:
     log.info("Pacote de revendedor entregue: pedido %s", order["order_id"])
 
 
+def deliver_account(order: dict) -> None:
+    """Conta level paga: compra direto da Aqua e entrega Gmail +
+    senha SO pro comprador, no privado. Credencial nunca vai pra
+    comprovante, log, alerta ou pedido gravado."""
+    def _alert(texto):
+        if ADMIN_TELEGRAM_ID:
+            try:
+                send_telegram_message(int(ADMIN_TELEGRAM_ID), texto)
+            except Exception:
+                log.exception("Falha avisar admin conta Aqua")
+    got = aqua_integration.try_api_account(order, alert_admin=_alert)
+    if not got:
+        orders_store.update_order(order["order_id"],
+                                  status="out_of_stock")
+        send_telegram_message(
+            order["telegram_id"],
+            "⚠️ Pagamento confirmado, mas a conta não saiu do "
+            "fornecedor agora. O suporte vai resolver pra você "
+            f"(entrega manual ou devolução). Pedido: "
+            f"{order['order_id']}")
+        return
+    orders_store.update_order(
+        order["order_id"], status="delivered",
+        delivered_at=datetime.now(timezone.utc).isoformat())
+    gmail = str(got["gmail"]).replace("`", "")
+    password = str(got["password"]).replace("`", "")
+    minutes = got.get("login_minutes_left")
+    minutes_txt = (f"⏰ Você tem cerca de {minutes} minutos pra "
+                   "entrar: faça login IMEDIATAMENTE, senão o Gmail "
+                   "pode não funcionar num aparelho novo.\n"
+                   if minutes else
+                   "⏰ Entre no jogo IMEDIATAMENTE ao receber.\n")
+    send_telegram_message(
+        order["telegram_id"],
+        f"✅ Pagamento confirmado! Pedido {order['order_id']}\n"
+        f"👤 Conta Oxide level {got['level']}\n\n"
+        f"📧 Gmail: `{gmail}`\n"
+        f"🔑 Senha: `{password}`\n\n"
+        + minutes_txt
+        + "Entre no Oxide com esse Gmail (login Google) e vincule "
+          "um segundo login seu (Discord/Facebook/Gmail pessoal) "
+          "pra não perder a conta.\n"
+          "⚠️ Gmail temporário, validade curta (poucos dias), sem "
+          "garantia contra ban usando hack.\n"
+          "🛡️ Garantia de 120 minutos SOMENTE se o Google mostrar "
+          "a conta desativada ou bloquear o login pela verificação "
+          "da organização: mande print com o Gmail visível pro "
+          "suporte dentro do prazo. Senha errada, código do Google "
+          "e ban no jogo não são cobertos.\n"
+          "Não compartilhe essa conta com ninguém.")
+    try:
+        post_receipt(order)
+    except Exception:
+        log.exception("Falha ao postar comprovante %s",
+                      order["order_id"])
+    try:
+        counted = referrals.count_purchase(order["order_id"],
+                                           order["telegram_id"])
+        if counted and counted[1] % 2 == 0:
+            send_telegram_message(
+                counted[0],
+                f"🎁 Você completou {counted[1]} indicações que "
+                "compraram e ganhou R$ 10 de desconto na key de 7, "
+                "15 ou 30 dias! Ele entra sozinho na sua próxima "
+                "compra.")
+    except Exception:
+        log.exception("Falha ao contar indicação (conta)")
+    log.info("Conta entregue: pedido %s level %s",
+             order["order_id"], got["level"])
+
+
 def deliver_key(order: dict) -> None:
     """Entrega uma key do estoque e marca o pedido como entregue."""
     if order.get("reseller_package") or order.get("plan_id") == RESELLER_PACKAGE_PLAN_ID:
         deliver_reseller_package(order)
+        return
+    if order.get("account_level") is not None:
+        deliver_account(order)
         return
     plan = PLANS.get(order["plan_id"], {})
     qty = plan.get("qty", 1)
@@ -466,13 +540,14 @@ def post_receipt(order: dict) -> None:
                 log.exception("Falha ao avisar admin do comprovante sem destino")
         return
     plan = PLANS.get(order["plan_id"], {})
-    plan_label = plan.get("label", order["plan_id"])
+    plan_label = (order.get("label") or plan.get("label")
+                  or order["plan_id"])
     price = f"{order['price']:.2f}".replace(".", ",")
     text = ("💳 *Comprovante de venda*\n"
             f"Plano: {plan_label}\n"
             f"Valor: R$ {price} via Pix\n"
             f"Pedido: {order['order_id']}\n"
-            "✅ Pagamento confirmado e key entregue automaticamente.")
+            "✅ Pagamento confirmado e entrega automática.")
     # 1) Tenta a imagem profissional.
     # ATENÇÃO: legenda SEM parse_mode. Com Markdown, o "_" de
     # oultimooxide_bot abre um itálico que nunca fecha e o Telegram
