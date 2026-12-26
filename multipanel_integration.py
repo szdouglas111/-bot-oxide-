@@ -44,12 +44,14 @@ log = logging.getLogger("multipanel_integration")
 # Planos candidatos a API. Aqua/gmail/revenda ficam fora de proposito.
 from config import OTHER_GAME_PLAN_IDS
 
-API_PLAN_CANDIDATES = (
-    "athenaandroid1", "athenaandroid7", "athenaandroid30",
-    "athena1", "athena7", "athena30",
+# Derivado do mapa padrao p/ nao repetir o bug do Jarvis (2026-12-26):
+# jarvisandroid1 estava mapeado (#256) mas fora desta lista, entao
+# api_can_sell/try_api_keys retornavam False/None e o Pix bloqueava
+# como "estoque zerado" mesmo com saldo/estoque no MultiPanel.
+API_PLAN_CANDIDATES = tuple(multipanel_api.DEFAULT_PRODUCT_MAP) + (
     "ultima1", "ultima7", "ultima30",
-    "certificado",
-) + tuple(OTHER_GAME_PLAN_IDS)
+) + tuple(p for p in OTHER_GAME_PLAN_IDS
+          if p not in multipanel_api.DEFAULT_PRODUCT_MAP)
 
 
 def try_api_keys(order, client=None, alert_admin=None):
