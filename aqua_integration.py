@@ -1,12 +1,13 @@
 """Integracao Aqua API <-> bot O ULTIMO OXIDE (aprovado 2026-12-25).
 
 Espelha o padrao do MultiPanel ja vivo:
-- webhook.py deliver_key: SO depois do Pix aprovado, tenta a API
-  antes do estoque manual (planos teste/24h/7d/15d/30d, inclusive
-  venda de revendedor). Falha/sem saldo/price_changed/pending ->
-  estoque manual (com Gmail bonus pareado, se houver) + alerta
-  privado pro Douglas. Nunca entrega de graca/parcial, nunca cobra
-  2x (Idempotency-Key estavel por pedido).
+- webhook.py deliver_key: SO depois do Pix aprovado e SO se o
+  estoque manual do Douglas nao cobre o pedido inteiro (prioridade
+  do estoque dele, 2026-12-26; planos teste/24h/7d/15d/30d,
+  inclusive venda de revendedor). Falha/sem saldo/price_changed/
+  pending -> alerta privado pro Douglas e entrega manual. Nunca
+  entrega de graca/parcial, nunca cobra 2x (Idempotency-Key estavel
+  por pedido).
 - bot.py: com estoque manual 0, libera o Pix de plano Aqua somente
   se o saldo da carteira Aqua cobre o custo (cache de 60s). Senao
   vale o bloqueio atual + alerta. Pacote de entrada do revendedor:
@@ -59,8 +60,8 @@ def _buy_one(order_id, plan_id, client, alert_admin):
             motivo = f"erro {exc.code}: {exc.message}".strip()
         _alert(alert_admin,
                f"⚠️ Aqua nao entregou o pedido {order_id} "
-               f"(plano {plan_id}): {motivo}. Vou tentar o estoque "
-               "manual; se nao houver, entregue a key na mao.")
+               f"(plano {plan_id}): {motivo}. O estoque manual nao "
+               "cobria o pedido; entregue a key na mao.")
         return None
     key = order.get("key") or {}
     code = key.get("code")
@@ -68,7 +69,7 @@ def _buy_one(order_id, plan_id, client, alert_admin):
         _alert(alert_admin,
                f"⚠️ Pedido {order_id} (plano {plan_id}) voltou da Aqua "
                f"com status {order.get('status')} sem key. Nao "
-               "entreguei nada; vou tentar o estoque manual.")
+               "entreguei nada; entregue a key na mao.")
         return None
     # Nao logar a key. So pedido/plano/custo p/ conferencia.
     log.info("Aqua entregou pedido %s plano %s custo %s %s",
@@ -79,7 +80,7 @@ def _buy_one(order_id, plan_id, client, alert_admin):
 
 def try_api_key(order, client=None, alert_admin=None):
     """Pedido ja PAGO de plano Aqua -> (code, customer_text) ou None
-    para cair no estoque manual. Nunca levanta excecao."""
+    se o estoque manual nao cobria. Nunca levanta excecao."""
     plan_id = str(order.get("plan_id", "")).lower()
     if plan_id not in AQUA_PLANS or not aqua_api.api_enabled():
         return None
