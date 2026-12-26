@@ -494,19 +494,18 @@ async def gmail_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def contas_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    # Conta level NÃO é vendida no bot (expira, não fica em estoque):
-    # sempre direciona pro WhatsApp do Douglas.
+    # Conta level: venda automatica direto da Aqua (2026-12-25).
     await update.message.reply_text(
         "🔥 Contas Oxide de nível alto\n\n"
-        "Levels e preços atuais no botão Contas level do /start "
-        "(ex.: Lv22 cerca de R$ 7,90 · Lv14 cerca de R$ 3,90).\n\n"
-        "A compra automática da conta está sendo ligada; por "
-        "enquanto ela é fechada no WhatsApp. "
-        "Chama o Douglas no WhatsApp:\n" + WHATSAPP_LINK + "\n\n"
+        "Compra automática aqui no bot, direto do estoque do "
+        "fornecedor (ex.: Lv22 cerca de R$ 7,90 · Lv14 cerca de "
+        "R$ 3,90; preço/level mudam conforme o estoque).\n\n"
         "⚠️ Conta feita com Gmail temporário, validade curta "
-        "(poucos dias) e sem garantia contra ban usando hack.",
+        "(poucos dias), garantia de 120 minutos só se o Google "
+        "mostrar a conta desativada, e sem garantia contra ban "
+        "usando hack. Ao receber, entre no jogo NA HORA.",
         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
-            "💬 Chamar no WhatsApp", url=WHATSAPP_LINK)]]))
+            "👤 Ver contas level", callback_data="contas_menu")]]))
 
 
 async def grupo_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -872,7 +871,7 @@ async def my_orders(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         plan = PLANS.get(o["plan_id"], {})
         label = (RESELLER_PACKAGE_LABEL
                  if o["plan_id"] == RESELLER_PACKAGE_PLAN_ID
-                 else plan.get('label', o['plan_id']))
+                 else o.get('label') or plan.get('label', o['plan_id']))
         lines.append(
             f"• {o['order_id']} — {label} — "
             f"R$ {o['price']:.2f}".replace(".", ",") + f" — {o['status']}")
@@ -935,8 +934,8 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
 
 
 async def _contas_menu(query) -> None:
-    """Contas level da Aqua: levels/precos ao vivo da API.
-    Pedido automatico aguardando formato confirmado do fornecedor."""
+    """Contas level da Aqua: levels/precos ao vivo da API,
+    compra automatica direto do fornecedor apos o Pix."""
     try:
         offers, balance, warranty = await asyncio.to_thread(
             aqua_integration.fetch_account_offers)
@@ -989,17 +988,120 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await _contas_menu(query)
         return
     if query.data.startswith("conta_lv:"):
-        level = query.data.split(":", 1)[1]
+        # Confirmacao com preco ao vivo da conta mais barata do level.
+        try:
+            level = int(query.data.split(":", 1)[1])
+            cand, balance, warranty = await asyncio.to_thread(
+                aqua_integration.cheapest_account, level)
+        except Exception:
+            level, cand, balance, warranty = None, None, None, None
+        if not cand:
+            await query.message.reply_text(
+                "👤 Contas level Oxide\nEssa conta acabou de sair "
+                "do estoque. Volte e escolha outro level.",
+                reply_markup=InlineKeyboardMarkup(
+                    [_back_main_row("contas_menu")]))
+            return
+        price = aqua_integration.account_price_brl(level, cand["price"])
         await query.message.reply_text(
-            f"👤 Conta Oxide level {level}\n"
-            "⚠️ Conta feita com Gmail temporário, validade curta, "
-            "garantia de 120 minutos e sem garantia contra ban "
-            "usando hack. Entre no jogo logo após receber e vincule "
-            "um segundo login seu.\n"
-            "A compra automática aqui no bot está sendo ligada; "
-            "para comprar agora, fale com o Douglas no WhatsApp: "
-            "https://wa.me/5549999617665",
-            reply_markup=InlineKeyboardMarkup([_back_main_row("contas_menu")]))
+            "🧾 Confira antes de pagar\n\n"
+            f"Produto: Conta Oxide level {level}\n"
+            f"Preço: R$ {price:.2f}".replace(".", ",") + "\n\n"
+            "⚠️ Conta feita com Gmail temporário e validade curta "
+            "(poucos dias). Ao receber, entre no jogo IMEDIATAMENTE "
+            "(o tempo de login é curto) e vincule um segundo login "
+            "seu.\n"
+            f"🛡️ Garantia de {warranty or 120} minutos SOMENTE se o "
+            "Google mostrar a conta desativada ou bloquear o login "
+            "pela verificação da organização: nesse caso mande print "
+            "com o Gmail visível pro suporte dentro do prazo. Senha "
+            "errada, código de verificação do Google e ban dentro do "
+            "jogo NÃO são cobertos.\n"
+            "⚠️ Sem garantia contra ban usando hack.\n\n"
+            "Tocando em Confirmar, eu gero o Pix. A conta (Gmail + "
+            "senha) chega aqui automaticamente depois do pagamento.",
+            reply_markup=InlineKeyboardMarkup([
+                [InlineKeyboardButton(
+                    "✅ Confirmar e gerar Pix",
+                    callback_data=f"conta_confirm:{level}",
+                    api_kwargs={"style": "success"})],
+                _back_main_row("contas_menu")]))
+        return
+    if query.data.startswith("conta_confirm:"):
+        if query.message.chat.type != "private":
+            await query.message.reply_text(
+                "Compre a conta no privado do bot: @oultimooxide_bot")
+            return
+        try:
+            level = int(query.data.split(":", 1)[1])
+            cand, balance, warranty = await asyncio.to_thread(
+                aqua_integration.cheapest_account, level)
+        except Exception:
+            level, cand, balance = None, None, None
+        can_sell = bool(cand) and balance is not None
+        if can_sell:
+            try:
+                can_sell = float(balance) >= cand["price"]
+            except (TypeError, ValueError):
+                can_sell = False
+        if not can_sell:
+            await query.message.reply_text(
+                "👤 Contas level Oxide\nNo momento não dá pra gerar "
+                "o Pix dessa conta (estoque/saldo do fornecedor). "
+                "Nenhum Pix foi gerado; tente outro level ou volte "
+                "em instantes.",
+                reply_markup=InlineKeyboardMarkup(
+                    [_back_main_row("contas_menu")]))
+            if ADMIN_TELEGRAM_ID and not is_admin(user.id):
+                try:
+                    await context.bot.send_message(
+                        chat_id=int(ADMIN_TELEGRAM_ID),
+                        text=(f"⚠️ Cliente tentou comprar conta level "
+                              f"{level}, mas nao liberou (sem conta "
+                              "no estoque Aqua ou saldo da carteira "
+                              f"insuficiente). Cliente: "
+                              f"{user.first_name} (id {user.id}). "
+                              "Confira /aqua e recarregue se precisar."))
+                except Exception:
+                    log.exception("Falha avisar admin conta sem saldo")
+            return
+        price = aqua_integration.account_price_brl(level, cand["price"])
+        label = f"Conta Oxide level {level}"
+        order = orders_store.create_order(user.id, f"conta{level}", price)
+        orders_store.update_order(
+            order["order_id"], label=label, account_level=level,
+            account_max_price_usdt=cand["price"])
+        await query.message.reply_text(
+            f"Gerando seu Pix de R$ {price:.2f}...".replace(".", ","))
+        try:
+            payment = create_pix_payment(
+                order_id=order["order_id"], amount=price,
+                description=f"O ÚLTIMO OXIDE — {label} "
+                            f"({order['order_id']})")
+        except requests.HTTPError:
+            log.exception("Mercado Pago recusou o Pix da conta")
+            await query.message.reply_text(
+                "Não consegui gerar o Pix agora. Tente novamente em "
+                "instantes ou fale com o suporte.")
+            return
+        orders_store.update_order(order["order_id"],
+                                  mp_payment_id=payment.get("id"))
+        qr_code, qr_b64 = extract_pix_data(payment)
+        if qr_b64:
+            photo = io.BytesIO(base64.b64decode(qr_b64))
+            await query.message.reply_photo(
+                photo=photo,
+                caption=f"{label} — R$ {price:.2f}\n"
+                        f"Pedido: {order['order_id']}")
+        await query.message.reply_text(
+            f"✅ Pix gerado! Pedido {order['order_id']}\n"
+            f"{label} — R$ {price:.2f}\n\n"
+            "Pague com o Pix copia e cola abaixo. Assim que o "
+            "pagamento for confirmado, a conta (Gmail + senha) "
+            "chega aqui automaticamente. Entre no jogo NA HORA "
+            "ao receber.\n\n"
+            f"`{qr_code or 'código indisponível'}`",
+            parse_mode="Markdown")
         return
     if query.data == "jarvis_menu":
         await query.message.reply_text(
@@ -1332,7 +1434,9 @@ def _format_stock(counts, bonus_counts, used):
               line("gmail"),
               f"{'🟢' if gmail_n >= 10 else '🔴'} lote de 10: "
               f"{gmail_n // 10} lote(s)",
-              "", f"✅ Já entregues: {used}",
+              "", "👤 Contas level: automáticas direto da Aqua "
+              "(saldo em /aqua), sem estoque manual",
+              f"✅ Já entregues: {used}",
               "Adicionar: /addkey PLANO KEY"]
     return "\n".join(lines)
 
