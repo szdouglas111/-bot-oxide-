@@ -279,7 +279,7 @@ def deliver_key(order: dict) -> None:
             delivery_text += ("\n\n🍎 Instalação no iPhone: esse mod usa "
                               "certificado GBOX/ESIGN para instalar. Se "
                               "ainda não tem o certificado, ele está no "
-                              "menu 🍎 iPhone / iOS do bot. "
+                              "seção 🍎 iPhone do bot. "
                               "⚠️ ATHENA iOS: use só em iOS abaixo de 27 "
                               "(confira em Ajustes > Geral > Sobre); "
                               "iOS 27 ou acima dá ban. Suporte no "
@@ -292,8 +292,8 @@ def deliver_key(order: dict) -> None:
     if plan.get("other_game") and plan.get("platform") == "ios":
         delivery_text += (
             "\n\n🍎 Instalação no iPhone: esse mod usa certificado "
-            "GBOX/ESIGN para instalar, vendido SEPARADO no menu "
-            "🍎 iPhone / iOS do bot (sem jailbreak). Se ainda não tem "
+            "GBOX/ESIGN para instalar, vendido SEPARADO na seção "
+            "🍎 iPhone do bot (sem jailbreak). Se ainda não tem "
             "o certificado, compre ele antes de tentar instalar. "
             "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
             "ban. Suporte no grupo oficial: "
@@ -311,6 +311,14 @@ def deliver_key(order: dict) -> None:
             "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
             "ban, e não prometemos compatibilidade com todos os "
             "aparelhos.")
+    if plan.get("jarvis_android"):
+        delivery_text += (
+            "\n\n🛡️ JARVIS OXIDE Android Lite: confira os requisitos "
+            "e o passo a passo de instalação no suporte do grupo "
+            "oficial antes de ativar a key: "
+            "https://t.me/outimooxidechets\n"
+            "Auto-farm é bem limitado/não prometido.\n"
+            "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
     if plan.get("android_sem_root"):
         delivery_text += (
             "\n\n🤖 ATHENA Android (SEM ROOT) — como usar:\n"
@@ -396,6 +404,7 @@ def deliver_key(order: dict) -> None:
         if (not order["plan_id"].startswith("gmail")
                 and not plan.get("ios")
                 and not plan.get("android_sem_root")
+                and not plan.get("jarvis_android")
                 and not plan.get("other_game")):
             # Apps/vídeo de root Android NÃO vão para compra iPhone
             # nem para o Athena Android sem root.
