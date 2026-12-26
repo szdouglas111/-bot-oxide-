@@ -109,7 +109,7 @@ Repetido eu não salvo de novo, te aviso o número que já existe."""
 
 _REVENDEDOR = """🤝 Revendedores, Douglas:
 Ver quem pediu pra ser revendedor: /solicitacoes
-(aprova/recusa nos botões; aprovado compra o pacote de entrada de R$ 255 pra liberar)
+(aprova/recusa nos botões; aprovado compra o pacote de entrada de R$ 179,60 pra liberar)
 Ver revendedores atuais: /revendedores
 Liberar direto (sem pacote): /revendedor_add ID
 Tirar revendedor: /revendedor_remove ID
