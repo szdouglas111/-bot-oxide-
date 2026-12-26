@@ -299,10 +299,11 @@ USD_BRL = 5.70
 
 
 def account_price_brl(level, cost_usdt):
-    """Custo convertido + margem do Douglas (Lv>=20: R$2; abaixo:
-    R$1), arredondado para cima ate ,90. Nunca abaixo de custo+margem."""
+    """Custo convertido + margem do Douglas (R$1 em toda conta,
+    2026-12-25), arredondado para cima ate ,90. Nunca abaixo de
+    custo+margem."""
     import math
-    margin = 2.00 if int(level) >= 20 else 1.00
+    margin = 1.00
     raw = float(cost_usdt) * USD_BRL + margin
     price = math.ceil(raw - 0.90) + 0.90
     return round(max(price, raw), 2)
