@@ -26,6 +26,7 @@ import aqua_api
 import aqua_integration
 import delivery_files
 import keys_store
+import multipanel_api
 import multipanel_integration
 import orders_store
 import receipt_image
@@ -43,6 +44,27 @@ logging.basicConfig(level=logging.INFO,
 log = logging.getLogger("webhook")
 
 app = Flask(__name__)
+
+
+def _api_mapped(plan_id) -> bool:
+    """Plano vendido automatico via API (MultiPanel ou Aqua) com a
+    venda automatica ligada: estoque manual 0 e o normal, entao nao
+    dispara alerta de estoque baixo (bug Jarvis 2026-12-26 00:27).
+    Ultima esta nos candidatos mas sem mapa -> continua alertando."""
+    plan_id = str(plan_id or "").lower()
+    try:
+        if (plan_id in aqua_integration.AQUA_PLANS
+                and aqua_api.api_enabled()):
+            return True
+    except Exception:
+        pass
+    try:
+        if (multipanel_api.api_enabled()
+                and multipanel_api.product_map().get(plan_id)):
+            return True
+    except Exception:
+        pass
+    return False
 
 
 def send_telegram_message(chat_id: int, text: str) -> None:
@@ -181,7 +203,8 @@ def deliver_reseller_package(order: dict) -> None:
     for plan_id in RESELLER_PACKAGE_PLANS:
         try:
             remaining = keys_store.count_available(plan_id)
-            if remaining <= 1 and ADMIN_TELEGRAM_ID:
+            if (remaining <= 1 and ADMIN_TELEGRAM_ID
+                    and not _api_mapped(plan_id)):
                 send_telegram_message(
                     int(ADMIN_TELEGRAM_ID),
                     f"⚠️ Estoque baixo no plano {plan_id}: sobrou "
@@ -508,9 +531,9 @@ def deliver_key(order: dict) -> None:
     # Estoque baixo: avisa o admin quando sobrar 1 ou 0.
     try:
         remaining = keys_store.count_available(stock_plan)
-        if remaining <= 1 and ADMIN_TELEGRAM_ID and not (
-                order["plan_id"] in aqua_integration.AQUA_PLANS
-                and aqua_api.api_enabled()):
+        if (remaining <= 1 and ADMIN_TELEGRAM_ID
+                and not _api_mapped(order["plan_id"])
+                and not _api_mapped(stock_plan)):
             send_telegram_message(
                 int(ADMIN_TELEGRAM_ID),
                 f"⚠️ Estoque baixo no plano {order['plan_id']}: "
