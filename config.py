@@ -160,6 +160,19 @@ for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
         }
         OTHER_GAME_PLAN_IDS.append(_plan_id)
 
+# JARVIS OXIDE Android Lite (Douglas confirmou funcionando
+# 2026-12-25; painel nao mostra os dias, ele acha que e 1 dia e o
+# custo US$ 1 bate com 1 dia -> vendido como 1 dia). Venda automatica
+# MultiPanel #256. Root NAO confirmado: nao anunciar sem root.
+PLANS["jarvisandroid1"] = {
+    "label": "JARVIS OXIDE Android Lite — 1 dia",
+    "duration": "1 dia",
+    "price": 11.90,
+    "jarvis_android": True,
+    "platform": "android",
+    "mod": "jarvis_android",
+}
+
 # Apelidos curtos de plano (pedido do Douglas 2026-12-24): "aa" =
 # Athena Android, pra digitar pouco no /addkey e /removerultima.
 # O nome longo continua funcionando; o pool interno não muda.
