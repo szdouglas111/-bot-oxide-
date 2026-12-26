@@ -498,9 +498,10 @@ async def contas_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
     # sempre direciona pro WhatsApp do Douglas.
     await update.message.reply_text(
         "🔥 Contas Oxide de nível alto\n\n"
-        "Lv30 R$ 35 · Lv22 R$ 20 · Lv21 R$ 18 · Lv20 R$ 17\n"
-        "Lv19 R$ 15 · Lv16 a Lv18 R$ 15 · Lv14 e Lv15 R$ 10\n\n"
-        "Conta level não é vendida aqui no bot, porque ela expira. "
+        "Levels e preços atuais no botão Contas level do /start "
+        "(ex.: Lv22 cerca de R$ 7,90 · Lv14 cerca de R$ 3,90).\n\n"
+        "A compra automática da conta está sendo ligada; por "
+        "enquanto ela é fechada no WhatsApp. "
         "Chama o Douglas no WhatsApp:\n" + WHATSAPP_LINK + "\n\n"
         "⚠️ Conta feita com Gmail temporário, validade curta "
         "(poucos dias) e sem garantia contra ban usando hack.",
