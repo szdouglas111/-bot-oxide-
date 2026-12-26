@@ -152,8 +152,8 @@ def table_for(day) -> tuple[str, str, str]:
 
 def table_caption(label: str) -> str:
     return (f"🍎 {label} iOS — O ÚLTIMO OXIDE CHEATS\n"
-            "1 dia R$ 29 · 7 dias R$ 85 · 30 dias R$ 169\n"
-            "🔐 Certificado GBOX/ESIGN: R$ 39,90\n"
+            "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
+            "🔐 Certificado GBOX/ESIGN: R$ 29,90\n"
             f"Comprar: {BOT_LINK}")
 
 
@@ -235,10 +235,10 @@ ANNOUNCEMENTS = {
         "🍎🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🍎\n\n"
         "Agora temos MOD PARA iPHONE! 📱💀\n\n"
         "ATHENA OXIDE iOS\n"
-        "✅ 1 dia — R$ 29\n"
-        "✅ 7 dias — R$ 85\n"
-        "✅ 30 dias — R$ 169\n\n"
-        "🔐 Certificado GBOX/ESIGN — R$ 39,90\n\n"
+        "✅ 1 dia — R$ 14,90\n"
+        "✅ 7 dias — R$ 54,90\n"
+        "✅ 30 dias — R$ 99,90\n\n"
+        "🔐 Certificado GBOX/ESIGN — R$ 29,90\n\n"
         "Pagamento via Pix, entrega rápida e suporte no grupo.\n"
         "Chama no bot e garante a tua key:\n"
         "👉 https://t.me/oultimooxide_bot\n\n"
