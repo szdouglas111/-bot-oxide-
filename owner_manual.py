@@ -22,7 +22,7 @@ def _norm(text: str) -> str:
 _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" aqui no privado que eu te ensino. Atalhos:
 
 📦 Ver estoque: /estoque
-🔌 Aqua (saldo da carteira e venda automatica teste/24h/7d/15d/30d): /aqua
+🔌 Aqua (saldo da carteira e venda automatica teste/24h/7d/15d/30d + contas level): /aqua
 🌐 MultiPanel (saldo, produtos e venda automatica Athena Android/iPhone + certificado + outros jogos): /multipanel\n🎮 Menu do cliente separado por plataforma: /start > 🤖 Android (Aqua root, Athena sem root, outros jogos Android) ou 🍎 iPhone (Athena/Ultima iOS, certificado, outros jogos iPhone); atalhos /android, /iphone, /outrosjogos. Outros jogos: venda automatica pelo saldo do MultiPanel; estoque manual opcional com /addkey PLANO SUA-KEY (planos no /estoque)
 🔑 Adicionar key: /addkey PLANO SUA-KEY
    Planos: teste, 24h, 7d, 15d, 30d
