@@ -933,6 +933,18 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
           "A key chega aqui automaticamente depois do pagamento.")
 
 
+async def _api_can_sell(fn, plan_id, plan) -> bool:
+    """Checagem de estoque no fornecedor com teto de espera:
+    fornecedor lento nao deixa a tela carregando pra sempre."""
+    try:
+        return bool(await asyncio.wait_for(
+            asyncio.to_thread(fn, plan_id, plan.get("qty", 1)),
+            timeout=12))
+    except Exception:
+        log.exception("Timeout/erro checando estoque API %s", plan_id)
+        return False
+
+
 async def _contas_menu(query, context=None) -> None:
     """Contas level da Aqua: levels/precos ao vivo da API,
     compra automatica direto do fornecedor apos o Pix.
@@ -1321,12 +1333,10 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
     if (keys_store.count_available(plan.get("stock_plan", plan_id))
             < plan.get("qty", 1)
-            and not await asyncio.to_thread(
-                multipanel_integration.api_can_sell,
-                plan_id, plan.get("qty", 1))
-            and not await asyncio.to_thread(
-                aqua_integration.api_can_sell,
-                plan_id, plan.get("qty", 1))):
+            and not await _api_can_sell(
+                multipanel_integration.api_can_sell, plan_id, plan)
+            and not await _api_can_sell(
+                aqua_integration.api_can_sell, plan_id, plan)):
         await query.message.reply_text(
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
