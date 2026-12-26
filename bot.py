@@ -1341,14 +1341,27 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "No momento estamos sem keys em estoque para este plano. "
             "Fale com o suporte e tente novamente em breve.")
         if ADMIN_TELEGRAM_ID and not is_admin(user.id):
+            # Dica certa por fornecedor (2026-12-26): plano MultiPanel
+            # manda conferir /multipanel, Aqua manda /aqua, Gmail/manual
+            # nao manda conferir saldo nenhum.
+            if plan_id in multipanel_api.product_map():
+                dica = ("ou confira saldo/estoque do MultiPanel "
+                        "com /multipanel.")
+            elif plan_id in aqua_api.PLAN_DAYS:
+                dica = "ou confira o saldo da Aqua com /aqua."
+            elif plan_id in ("gmail", "gmail10"):
+                dica = "(Gmail é estoque manual, sem compra automática.)"
+            else:
+                dica = "(estoque manual.)"
             try:
                 await context.bot.send_message(
                     chat_id=int(ADMIN_TELEGRAM_ID),
                     text=(f"⚠️ Cliente tentou comprar {plan['label']} "
                           f"(plano {plan_id}), mas o estoque está zerado. "
                           f"Cliente: {user.first_name} (id {user.id}). "
-                          f"Adicione keys com /addkey {plan_id} SUA-KEY "
-                          "ou confira o saldo da Aqua com /aqua."))
+                          f"Adicione keys com "
+                          f"/addkey {plan.get('stock_plan', plan_id)} "
+                          f"SUA-KEY {dica}"))
             except Exception:
                 log.exception("Falha ao avisar admin sobre estoque zerado")
         return
