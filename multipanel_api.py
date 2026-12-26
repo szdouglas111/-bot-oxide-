@@ -74,6 +74,9 @@ DEFAULT_PRODUCT_MAP = {
     "tracexdeltaforceios30": 158,
     "tracexcounterflameios1": 195, "tracexcounterflameios7": 196,
     "tracexcodmios1": 210,
+    # Jarvis Oxide Android Lite 1 dia (Douglas confirmou funcionando
+    # 2026-12-25; duracao assumida 1 dia, custo US$ 1).
+    "jarvisandroid1": 256,
 }
 
 
