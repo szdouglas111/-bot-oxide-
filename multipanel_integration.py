@@ -1,8 +1,9 @@
 """Integracao MultiPanel <-> bot O ULTIMO OXIDE (etapa 2, 2026-12-25).
 
 Onde entra no codigo vivo (repo szdouglas111/-bot-oxide-):
-- webhook.py deliver_key(order): ANTES do estoque manual
-  (keys_store.pop_key_entry), so para planos mapeados, e SO depois do
+- webhook.py deliver_key(order): DEPOIS do estoque manual do Douglas
+  (prioridade dele, 2026-12-26: manual primeiro se cobre o pedido
+  inteiro; so entao a API), so para planos mapeados, e SO depois do
   Pix aprovado (deliver_key ja so roda com pagamento approved).
 - bot.py: com estoque manual 0, libera o Pix de plano mapeado somente
   se api_can_sell() confirmar estoque + saldo no MultiPanel (cache de
@@ -20,10 +21,12 @@ Fluxo seguro:
 3. status delivered + keys -> entrega normal do bot (texto/instrucoes/
    comprovante iguais; key NUNCA vai para log nem comprovante).
 4. status pending (stock order) ou erro (sem saldo, sem estoque, rede)
-   -> NAO entrega de graca: cai no estoque manual; se tambem nao houver,
-   fluxo atual out_of_stock + alerta privado pro Douglas com o motivo.
+   -> NAO entrega de graca nem parcial: fluxo out_of_stock + alerta
+   privado pro Douglas com o motivo (o manual ja foi tentado antes e
+   nao cobria o pedido inteiro; parcial nao sai do estoque).
 5. Plano nao mapeado (Aqua root teste/24h/7d/15d/30d, gmail, pacote de
-   revendedor) -> nada muda, estoque manual como hoje.
+   revendedor) -> estoque manual primeiro; Aqua root depois cai na
+   API da Aqua se o manual nao cobrir.
 
 Mapa plano -> produto (IDs descobertos via action=products, nunca chutados):
   athenaandroid1/7/30  (aa1/aa7/aa30)  Athena Android sem root
@@ -57,7 +60,7 @@ API_PLAN_CANDIDATES = tuple(multipanel_api.DEFAULT_PRODUCT_MAP) + (
 def try_api_keys(order, client=None, alert_admin=None):
     """Tenta comprar a(s) key(s) do pedido ja PAGO na API.
 
-    Retorna lista de keys, ou None para cair no estoque manual.
+    Retorna lista de keys, ou None se nao entregar.
     alert_admin(texto): callback opcional p/ avisar Douglas no privado.
     Nunca levanta excecao para o webhook: falha vira fallback + alerta.
     """
@@ -85,8 +88,8 @@ def try_api_keys(order, client=None, alert_admin=None):
                       else f"erro {exc.code}: {exc.message}")
             alert_admin(
                 f"⚠️ MultiPanel nao entregou o pedido {order['order_id']} "
-                f"(plano {plan_id}): {motivo}. Vou tentar o estoque "
-                "manual; se nao houver, entregue a key na mao.")
+                f"(plano {plan_id}): {motivo}. O estoque manual nao "
+                "cobria o pedido; entregue a key na mao.")
         return None
     keys = [k for k in (result.get("keys") or []) if k]
     if result.get("status") == "delivered" and len(keys) >= qty:
