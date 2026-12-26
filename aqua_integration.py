@@ -233,8 +233,54 @@ def format_report(snapshot):
                      f"{currency}{live_txt}")
     lines += ["",
               "Sem saldo, o Pix do plano zerado nao gera e eu te aviso. "
-              "Recarrega no bot da Aqua Shop."]
-    return "\n".join(lines)
+              "Recarrega no bot da Aqua Shop.",
+              "",
+              "📦 Tudo que a API da Aqua devolveu (pra mapear Gmail/contas):"]
+    lines += _catalog_lines(snapshot)
+    text = "\n".join(lines)
+    return text[:3500] + ("\n…(cortado)" if len(text) > 3500 else "")
+
+
+_SENSITIVE = ("code", "key", "password", "senha", "email", "token",
+              "secret", "credential", "login", "customer_text")
+
+
+def _safe_value(value):
+    if isinstance(value, bool) or value is None:
+        return str(value)
+    if isinstance(value, (int, float)):
+        return f"{value:g}" if isinstance(value, float) else str(value)
+    if isinstance(value, str):
+        return value[:60]
+    return type(value).__name__
+
+
+def _catalog_lines(snapshot):
+    """Lista generica de /v1/products: todas as colecoes/campos, sem
+    segredos. Serve pra descobrir se a API vende Gmail/contas alem
+    das keys (o script do fornecedor so documenta product=\"key\")."""
+    lines = []
+    for name, value in (snapshot or {}).items():
+        if name in ("ok", "balance", "currency"):
+            continue
+        if isinstance(value, list):
+            lines.append(f"• {name}: {len(value)} item(ns)")
+            for item in value[:30]:
+                if isinstance(item, dict):
+                    fields = [f"{k}={_safe_value(v)}"
+                              for k, v in item.items()
+                              if not any(s in str(k).lower()
+                                         for s in _SENSITIVE)]
+                    lines.append("  - " + (", ".join(fields) or "(sem campos)"))
+                else:
+                    lines.append(f"  - {_safe_value(item)}")
+        elif isinstance(value, dict):
+            fields = [f"{k}={_safe_value(v)}" for k, v in value.items()
+                      if not any(s in str(k).lower() for s in _SENSITIVE)]
+            lines.append(f"• {name}: " + (", ".join(fields) or "(vazio)"))
+        else:
+            lines.append(f"• {name}: {_safe_value(value)}")
+    return lines or ["(a API nao devolveu nenhum produto)"]
 
 
 def fetch_report(client=None):
