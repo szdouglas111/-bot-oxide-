@@ -132,6 +132,10 @@ def android_keyboard() -> InlineKeyboardMarkup:
             callback_data="athena_android_menu",
             api_kwargs={"style": "success"})],
         [InlineKeyboardButton(
+            "🛡️ JARVIS OXIDE Android Lite — 1 dia · R$ 11,90",
+            callback_data="jarvis_menu",
+            api_kwargs={"style": "success"})],
+        [InlineKeyboardButton(
             "🎮 Outros jogos — Android",
             callback_data="og_menu:android",
             api_kwargs={"style": "success"})],
@@ -191,6 +195,26 @@ def athena_android_keyboard() -> InlineKeyboardMarkup:
             api_kwargs={"style": "success"})])
     buttons.append(_back_main_row("platform_android"))
     return InlineKeyboardMarkup(buttons)
+
+
+JARVIS_MENU_TEXT = (
+    "🤖 Android › Jarvis Oxide Lite\n"
+    "Passo 3 de 3: escolha os dias\n\n"
+    "1 dia R$ 11,90\n\n"
+    "Pagamento via Pix e entrega automática aqui no bot.\n"
+    "⚠️ Confira os requisitos de instalação no suporte antes "
+    "de ativar a key. Auto-farm é bem limitado/não prometido.\n"
+    "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
+
+
+def jarvis_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup([
+        [InlineKeyboardButton(
+            "🛡️ JARVIS — Acesso 1 dia · R$ 11,90",
+            callback_data="plan:jarvisandroid1",
+            api_kwargs={"style": "success"})],
+        _back_main_row("platform_android"),
+    ])
 
 
 OTHER_GAMES_MENU_TEXT = (
@@ -316,6 +340,7 @@ ANDROID_MENU_TEXT = (
     "Só hacks para Android aqui. Escolha:\n"
     "🔑 AQUA Oxide — COM ROOT\n"
     "🤖 ATHENA Oxide — SEM ROOT\n"
+    "🛡️ JARVIS Oxide Lite — 1 dia R$ 11,90\n"
     "🎮 Outros jogos Android (PUBG)\n\n"
     "Pagamento via Pix e entrega automática aqui no bot.\n"
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
@@ -863,6 +888,8 @@ def _plan_platform_label(plan_id: str, plan: dict) -> str:
 def _plan_back_callback(plan_id: str, plan: dict) -> str:
     if plan.get("other_game"):
         return f"og_mod:{plan['mod']}"
+    if plan.get("jarvis_android"):
+        return "jarvis_menu"
     if plan.get("android_sem_root"):
         return "athena_android_menu"
     if plan_id == "certificado":
@@ -923,6 +950,10 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     if query.data == "aqua_menu":
         await query.message.reply_text(
             AQUA_MENU_TEXT, reply_markup=aqua_keyboard())
+        return
+    if query.data == "jarvis_menu":
+        await query.message.reply_text(
+            JARVIS_MENU_TEXT, reply_markup=jarvis_keyboard())
         return
     if query.data == "athena_android_menu":
         await query.message.reply_text(
@@ -1218,6 +1249,8 @@ def _format_stock(counts, bonus_counts, used):
         ("🤖 ATHENA Android (sem root)",
          [("athenaandroid1", "aa1"), ("athenaandroid7", "aa7"),
           ("athenaandroid30", "aa30")]),
+        ("🛡️ JARVIS Android Lite",
+         [("jarvisandroid1", None)]),
         ("🍎 iPhone",
          [("athena1", None), ("athena7", None), ("athena30", None),
           ("ultima1", None), ("ultima7", None), ("ultima30", None),
@@ -1400,6 +1433,7 @@ async def _addkey_cmd_inner(update: Update, context: ContextTypes.DEFAULT_TYPE) 
         extracted = found != key
         key = found
         if (PLANS[plan_id].get("ios") or PLANS[plan_id].get("android_sem_root")
+                or PLANS[plan_id].get("jarvis_android")
                 or PLANS[plan_id].get("other_game")):
             gmail_bonus = None  # bônus Gmail é só das keys AQUA (root)
             bonus_validity = None
