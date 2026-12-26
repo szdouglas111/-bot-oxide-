@@ -286,3 +286,49 @@ def _catalog_lines(snapshot):
 def fetch_report(client=None):
     client = client or aqua_api.AquaClient()
     return format_report(client.products())
+
+
+# ---- Contas level (Aqua) -------------------------------------------
+# /v1/products devolve accounts:[{account_id, level, price}] e
+# warranty_minutes (print Douglas 2026-12-25). O formato de PEDIDO de
+# conta/gmail NAO esta documentado no shop_bot.py do fornecedor (so
+# product:"key"); nao chutamos a chamada para nao cobrar errado.
+# Menu/preco/gating prontos; compra liga quando o fornecedor
+# confirmar o formato (product/account_id/max_price).
+USD_BRL = 5.70
+
+
+def account_price_brl(level, cost_usdt):
+    """Custo convertido + margem do Douglas (Lv>=20: R$2; abaixo:
+    R$1), arredondado para cima ate ,90. Nunca abaixo de custo+margem."""
+    import math
+    margin = 2.00 if int(level) >= 20 else 1.00
+    raw = float(cost_usdt) * USD_BRL + margin
+    price = math.ceil(raw - 0.90) + 0.90
+    return round(max(price, raw), 2)
+
+
+def account_offers(products):
+    """{level: {count, cheapest_usdt, price_brl}} so de levels em
+    estoque na API. Sem account_id/credencial no retorno."""
+    offers = {}
+    for acc in (products or {}).get("accounts") or []:
+        try:
+            level = int(acc.get("level"))
+            price = float(acc.get("price"))
+        except (TypeError, ValueError):
+            continue
+        cur = offers.setdefault(level, {"count": 0, "cheapest": price})
+        cur["count"] += 1
+        cur["cheapest"] = min(cur["cheapest"], price)
+    for level, cur in offers.items():
+        cur["price_brl"] = account_price_brl(level, cur["cheapest"])
+    return offers
+
+
+def fetch_account_offers(client=None):
+    """(offers, balance, warranty_minutes) ou levanta AquaError."""
+    client = client or aqua_api.AquaClient()
+    products = client.products()
+    return (account_offers(products), products.get("balance"),
+            products.get("warranty_minutes"))
