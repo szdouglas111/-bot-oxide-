@@ -31,7 +31,7 @@ Fluxo seguro:
 Mapa plano -> produto (IDs descobertos via action=products, nunca chutados):
   athenaandroid1/7/30  (aa1/aa7/aa30)  Athena Android sem root
   athena1/7/30                         Athena iOS
-  ultima1/7/30                         Ultima iOS (so mapear se descongelar)
+  ultima1/7/30                         Ultima iOS (mapeado 2026-12-27)
   certificado                          Certificado GBOX/ESIGN
 Cuidado ao mapear: conferir titulo/categoria/preco USD de cada produto
 (Athena Android != Athena iOS; duracao 1/7/30 dias; certificado 30 dias).
@@ -52,10 +52,9 @@ from config import OTHER_GAME_PLAN_IDS
 # jarvisandroid1 estava mapeado (#256) mas fora desta lista, entao
 # api_can_sell/try_api_keys retornavam False/None e o Pix bloqueava
 # como "estoque zerado" mesmo com saldo/estoque no MultiPanel.
-API_PLAN_CANDIDATES = tuple(multipanel_api.DEFAULT_PRODUCT_MAP) + (
-    "ultima1", "ultima7", "ultima30",
-) + tuple(p for p in OTHER_GAME_PLAN_IDS
-          if p not in multipanel_api.DEFAULT_PRODUCT_MAP)
+API_PLAN_CANDIDATES = tuple(multipanel_api.DEFAULT_PRODUCT_MAP) + tuple(
+    p for p in OTHER_GAME_PLAN_IDS
+    if p not in multipanel_api.DEFAULT_PRODUCT_MAP)
 
 
 def try_api_keys(order, client=None, alert_admin=None):
