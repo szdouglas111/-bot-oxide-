@@ -48,7 +48,10 @@ def api_key_configured() -> bool:
 # 2026-12-25 20:31, saldo US$ 16.00): titulo/categoria/preco conferidos
 # (Athena Android DAY/WEEK/MONTH US$ 1.50/5/10; Athena iOS DAY/WEEK/
 # MONTH US$ 1.50/5/10; GBOX/ESIGN CERTIFICATE US$ 4.00).
-# Ultima iOS NAO entra: chaves congeladas (2026-12-23), sem unfreeze.
+# Ultima iOS NAO entra no mapa: sem product IDs verificados
+# (Douglas confirmou em 2026-12-27 que atualizou/funciona e liberou
+# a venda; por ora vende so por estoque manual /addkey ultima1|7|30
+# ate ele mandar print do /multipanel com as linhas do Ultima).
 # Douglas aprovou ligar a venda automatica desses planos em
 # 2026-12-25 20:32 ("Pode ser então"), sem precisar mexer no Render.
 DEFAULT_PRODUCT_MAP = {
