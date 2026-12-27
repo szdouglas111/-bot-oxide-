@@ -934,16 +934,28 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
           "A key chega aqui automaticamente depois do pagamento.")
 
 
-async def _api_can_sell(fn, plan_id, plan) -> bool:
-    """Checagem de estoque no fornecedor com teto de espera:
-    fornecedor lento nao deixa a tela carregando pra sempre."""
+async def _api_can_sell_reason(fn, plan_id, plan):
+    """(pode_vender, motivo) do fornecedor, teto de espera 25s.
+
+    2026-12-27: era 12s, mas o cliente MultiPanel espera ate 20s por
+    chamada — fornecedor lento virava bloqueio falso de "sem estoque"
+    (Athena 1d/30d). 25s alinha com o cliente (balance+products agora
+    em paralelo) sem deixar a tela carregando pra sempre. fn pode
+    devolver bool (Aqua) ou (bool, motivo) (MultiPanel)."""
     try:
-        return bool(await asyncio.wait_for(
+        result = await asyncio.wait_for(
             asyncio.to_thread(fn, plan_id, plan.get("qty", 1)),
-            timeout=12))
+            timeout=25)
     except Exception:
         log.exception("Timeout/erro checando estoque API %s", plan_id)
-        return False
+        return False, "timeout/erro esperando o fornecedor (25s)"
+    if isinstance(result, tuple):
+        return bool(result[0]), str(result[1])
+    return bool(result), ("ok" if result else "fornecedor nao liberou")
+
+
+async def _api_can_sell(fn, plan_id, plan) -> bool:
+    return (await _api_can_sell_reason(fn, plan_id, plan))[0]
 
 
 async def _contas_menu(query, context=None) -> None:
@@ -1332,40 +1344,47 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
                 + ", ou outro plano no /start.")
             return
 
-    if (keys_store.count_available(plan.get("stock_plan", plan_id))
-            < plan.get("qty", 1)
-            and not await _api_can_sell(
-                multipanel_integration.api_can_sell, plan_id, plan)
-            and not await _api_can_sell(
-                aqua_integration.api_can_sell, plan_id, plan)):
-        await query.message.reply_text(
-            "No momento estamos sem keys em estoque para este plano. "
-            "Fale com o suporte e tente novamente em breve.")
-        if ADMIN_TELEGRAM_ID and not is_admin(user.id):
-            # Dica certa por fornecedor (2026-12-26): plano MultiPanel
-            # manda conferir /multipanel, Aqua manda /aqua, Gmail/manual
-            # nao manda conferir saldo nenhum.
+    # Estoque manual primeiro; se nao cobre, compra direto do
+    # fornecedor (MultiPanel/Aqua) apos o Pix. So bloqueia se nenhum
+    # dos dois libera — e o alerta diz o MOTIVO exato (2026-12-27),
+    # inclusive quando quem testa e o proprio Douglas.
+    if keys_store.count_available(plan.get("stock_plan", plan_id)) \
+            < plan.get("qty", 1):
+        mp_ok, mp_motivo = await _api_can_sell_reason(
+            multipanel_integration.api_can_sell_reason, plan_id, plan)
+        aqua_ok, aqua_motivo = (False, "")
+        if not mp_ok:
+            aqua_ok, aqua_motivo = await _api_can_sell_reason(
+                aqua_integration.api_can_sell, plan_id, plan)
+        if not mp_ok and not aqua_ok:
+            await query.message.reply_text(
+                "No momento estamos sem keys em estoque para este plano. "
+                "Fale com o suporte e tente novamente em breve.")
             if plan_id in multipanel_api.product_map():
-                dica = ("ou confira saldo/estoque do MultiPanel "
-                        "com /multipanel.")
+                motivo = f"MultiPanel: {mp_motivo}"
+                dica = "Confira com /multipanel."
             elif plan_id in aqua_api.PLAN_DAYS:
-                dica = "ou confira o saldo da Aqua com /aqua."
+                motivo = f"Aqua: {aqua_motivo}"
+                dica = "Confira o saldo com /aqua."
             elif plan_id in ("gmail", "gmail10"):
-                dica = "(Gmail é estoque manual, sem compra automática.)"
+                motivo = "Gmail e estoque manual, sem compra automatica."
+                dica = "Reponha com /addkey gmail."
             else:
-                dica = "(estoque manual.)"
-            try:
-                await context.bot.send_message(
-                    chat_id=int(ADMIN_TELEGRAM_ID),
-                    text=(f"⚠️ Cliente tentou comprar {plan['label']} "
-                          f"(plano {plan_id}), mas o estoque está zerado. "
-                          f"Cliente: {user.first_name} (id {user.id}). "
-                          f"Adicione keys com "
-                          f"/addkey {plan.get('stock_plan', plan_id)} "
-                          f"SUA-KEY {dica}"))
-            except Exception:
-                log.exception("Falha ao avisar admin sobre estoque zerado")
-        return
+                motivo = "estoque manual zerado, sem fornecedor automatico."
+                dica = f"Adicione com /addkey {plan.get('stock_plan', plan_id)} SUA-KEY."
+            quem = "voce (dono) testou" if is_admin(user.id) else (
+                f"cliente {user.first_name} (id {user.id}) tentou")
+            log.warning("Pix bloqueado plano %s: %s", plan_id, motivo)
+            if ADMIN_TELEGRAM_ID:
+                try:
+                    await context.bot.send_message(
+                        chat_id=int(ADMIN_TELEGRAM_ID),
+                        text=(f"⚠️ Compra bloqueada: {plan['label']} "
+                              f"(plano {plan_id}) — {quem}.\n"
+                              f"Motivo: {motivo}\n{dica}"))
+                except Exception:
+                    log.exception("Falha ao avisar admin sobre bloqueio")
+            return
 
     price = RESELLER_PRICES[plan_id] if is_reseller_order else plan["price"]
     # Desconto de indicação: R$ 10 só nos planos de 7, 15 e 30 dias.
