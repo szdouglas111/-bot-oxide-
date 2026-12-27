@@ -36,6 +36,7 @@ Mapa plano -> produto (IDs descobertos via action=products, nunca chutados):
 Cuidado ao mapear: conferir titulo/categoria/preco USD de cada produto
 (Athena Android != Athena iOS; duracao 1/7/30 dias; certificado 30 dias).
 """
+import concurrent.futures
 import logging
 import threading
 import time
@@ -149,7 +150,13 @@ def _snapshot(client, now=None):
         if err_fresh:
             raise _cache["error"]
     try:
-        snapshot = (client.balance(), client.products())
+        # Balance e products em PARALELO (2026-12-27): em sequencia eram
+        # ate 20s+20s e o gate do bot desistia antes (bloqueio falso
+        # do Athena 1d/30d mesmo com estoque e saldo).
+        with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+            fut_balance = pool.submit(client.balance)
+            fut_products = pool.submit(client.products)
+            snapshot = (fut_balance.result(), fut_products.result())
     except multipanel_api.MultiPanelError as exc:
         with _cache_lock:
             _cache.update(at=now, client_id=id(client),
@@ -161,37 +168,59 @@ def _snapshot(client, now=None):
     return snapshot
 
 
-def api_can_sell(plan_id, qty=1, client=None, now=None) -> bool:
-    """True so se: API ligada + plano candidato mapeado + produto com
+def api_can_sell_reason(plan_id, qty=1, client=None, now=None):
+    """(pode_vender, motivo) — motivo exato p/ alerta privado do dono.
+
+    True so se: API ligada + plano candidato mapeado + produto com
     estoque numerico >= qty + saldo cobre preco*qty. Qualquer duvida
-    ou erro = False (vale o bloqueio atual de estoque zerado)."""
+    ou erro = False com o motivo (estoque zero, saldo insuficiente
+    com valores, produto ausente, erro/timeout da API), p/ o Douglas
+    nao ficar cego como no bloqueio do Athena em 26-27/12/2026.
+    Nunca inclui chave nem key no motivo.
+    """
     plan_id = str(plan_id or "").lower()
     if plan_id not in API_PLAN_CANDIDATES:
-        return False
+        return False, f"plano {plan_id} nao e candidato MultiPanel"
     if not multipanel_api.api_enabled():
-        return False
+        return False, "API MultiPanel desligada/sem chave no Render"
     product_id = multipanel_api.product_map().get(plan_id)
     if not product_id:
-        return False
+        return False, f"plano {plan_id} sem produto mapeado na MultiPanel"
     client = client or _shared_client()
     try:
         balance_data, products = _snapshot(client, now=now)
     except multipanel_api.MultiPanelError as exc:
         log.warning("MultiPanel api_can_sell %s: %s", plan_id, exc.code)
-        return False
+        return False, (f"erro/timeout da API MultiPanel "
+                       f"({exc.code}: {exc.message})")
     product = next((p for p in products
                     if int(p.get("id") or 0) == int(product_id)), None)
-    if not product or product.get("in_stock") is False:
-        return False
+    if not product:
+        return False, f"produto #{product_id} ausente na lista MultiPanel"
+    if product.get("in_stock") is False:
+        return False, f"#{product_id} marcado sem estoque (in_stock=false)"
     stock = product.get("stock")
-    if not isinstance(stock, (int, float)) or stock < qty:
-        return False  # estoque manual/sem numero: nao libera Pix
+    if not isinstance(stock, (int, float)) or isinstance(stock, bool):
+        return False, (f"#{product_id} estoque sem numero "
+                       f"({stock!r}); nao libera Pix")
+    if stock < qty:
+        return False, f"#{product_id} estoque {stock:g} < {qty} pedido(s)"
     try:
         price = float(product.get("price"))
         balance = float(balance_data.get("balance"))
     except (TypeError, ValueError):
-        return False
-    return balance >= price * qty
+        return False, f"#{product_id} preco/saldo ilegivel na API"
+    if balance < price * qty:
+        return False, (f"saldo MultiPanel US$ {balance:.2f} < "
+                       f"US$ {price * qty:.2f} (#{product_id})")
+    return True, (f"ok: #{product_id} estoque {stock:g}, "
+                  f"saldo US$ {balance:.2f}")
+
+
+def api_can_sell(plan_id, qty=1, client=None, now=None) -> bool:
+    """Wrapper booleano de api_can_sell_reason (compatibilidade)."""
+    return api_can_sell_reason(plan_id, qty=qty, client=client,
+                               now=now)[0]
 
 
 # ---------------- /multipanel (admin): saldo + product_ids ----------------
@@ -259,4 +288,7 @@ def fetch_report(client=None):
     """Saldo + produtos frescos (sem cache) -> pedacos de texto.
     Levanta MultiPanelError com codigo/mensagem (sem a chave)."""
     client = client or _shared_client()
-    return format_report(client.balance(), client.products())
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        fut_balance = pool.submit(client.balance)
+        fut_products = pool.submit(client.products)
+        return format_report(fut_balance.result(), fut_products.result())
