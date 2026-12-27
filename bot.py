@@ -383,8 +383,9 @@ IOS_MENU_TEXT = (
     "Ajustes > Geral > Sobre); iOS 27+ dá ban. Relato de "
     "25/12: cliente jogando desde a manhã sem ban — relato, "
     "não garantia.\n"
-    "⚠️ ULTIMA iOS está congelado/em atualização no momento; "
-    "sem estoque não gera Pix.")
+    "⚠️ ULTIMA iOS: certificado GBOX/ESIGN vendido separado; "
+    "use conta nova criada pelo software, nunca entre pelo "
+    "cliente original. Sem garantia contra ban.")
 
 
 def welcome_text() -> str:
@@ -1165,8 +1166,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             "\n⚠️ Só para iOS abaixo de 27 (Ajustes > Geral > Sobre); "
             "iOS 27+ dá ban. Sem garantia contra ban."
             if mod_id == "athena" else
-            "\n⚠️ ULTIMA iOS está congelado/em atualização no momento; "
-            "sem estoque não gera Pix. Sem garantia contra ban.")
+            "\n⚠️ Certificado GBOX/ESIGN vendido separado. "
+            "Use conta nova criada pelo software, nunca entre "
+            "pelo cliente original. Sem garantia contra ban.")
         await query.message.reply_text(
             f"🍎 iPhone › {IOS_MODS[mod_id]}\n"
             "Passo 3 de 3: escolha os dias\n"
