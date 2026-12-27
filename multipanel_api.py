@@ -48,10 +48,10 @@ def api_key_configured() -> bool:
 # 2026-12-25 20:31, saldo US$ 16.00): titulo/categoria/preco conferidos
 # (Athena Android DAY/WEEK/MONTH US$ 1.50/5/10; Athena iOS DAY/WEEK/
 # MONTH US$ 1.50/5/10; GBOX/ESIGN CERTIFICATE US$ 4.00).
-# Ultima iOS NAO entra no mapa: sem product IDs verificados
-# (Douglas confirmou em 2026-12-27 que atualizou/funciona e liberou
-# a venda; por ora vende so por estoque manual /addkey ultima1|7|30
-# ate ele mandar print do /multipanel com as linhas do Ultima).
+# Ultima iOS: Douglas confirmou em 2026-12-27 que atualizou/funciona,
+# liberou a venda e mandou print do /multipanel (14:25) com os IDs
+# verificados #124 DAY / #125 WEEK / #126 MONTH (estoque 3/11/5).
+# #250-252 sao ULTIMA FREE FIRE, nao mapear.
 # Douglas aprovou ligar a venda automatica desses planos em
 # 2026-12-25 20:32 ("Pode ser então"), sem precisar mexer no Render.
 DEFAULT_PRODUCT_MAP = {
@@ -61,6 +61,9 @@ DEFAULT_PRODUCT_MAP = {
     "athena1": 253,
     "athena7": 254,
     "athena30": 255,
+    "ultima1": 124,
+    "ultima7": 125,
+    "ultima30": 126,
     "certificado": 22,
     # Outros jogos confirmados funcionando 2026-12-25 (IDs dos prints
     # do /multipanel do Douglas; precos em config.OTHER_GAME_MODS).
