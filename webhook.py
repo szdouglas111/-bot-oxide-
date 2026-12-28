@@ -413,15 +413,15 @@ def _deliver_key(order: dict) -> None:
                               "certificado GBOX/ESIGN para instalar. Se "
                               "ainda não tem o certificado, ele está no "
                               "seção 🍎 iPhone do bot. "
-                              "⚠️ ATHENA iOS: use só em iOS abaixo de 27 "
-                              "(confira em Ajustes > Geral > Sobre); "
-                              "iOS 27 ou acima dá ban. Suporte no "
+                              "⚠️ ATHENA iOS: funciona nos aparelhos com iOS "
+                              "abaixo do 27. Confere tua versão em "
+                              "Ajustes > Geral > Sobre. Suporte no "
                               "grupo oficial: https://t.me/outimooxidechets")
     if plan.get("ios") and order["plan_id"].startswith("athena"):
         delivery_text += ("\nRelato de 25/12: cliente jogando "
                           "Athena iOS desde a manhã sem ban até "
                           "aquele momento. É só um relato, não "
-                          "garantia: continue só em iOS abaixo de 27.")
+                          "garantia: use em aparelho com iOS abaixo do 27.")
     if plan.get("other_game") and plan.get("platform") == "ios":
         delivery_text += (
             "\n\n🍎 Instalação no iPhone: esse mod usa certificado "
