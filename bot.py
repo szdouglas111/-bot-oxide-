@@ -379,8 +379,9 @@ IOS_MENU_TEXT = (
     "Pagamento via Pix e entrega automática aqui no bot. "
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
     "suporte no grupo oficial.\n\n"
-    "⚠️ ATHENA iOS: só para iOS abaixo de 27 (confira em "
-    "Ajustes > Geral > Sobre); iOS 27+ dá ban. Relato de "
+    "⚠️ ATHENA iOS: funciona nos aparelhos com iOS abaixo "
+    "do 27. Antes de comprar, confere tua versão em "
+    "Ajustes > Geral > Sobre. Relato de "
     "25/12: cliente jogando desde a manhã sem ban — relato, "
     "não garantia.\n"
     "⚠️ ULTIMA iOS: certificado GBOX/ESIGN vendido separado; "
@@ -1163,8 +1164,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await query.message.reply_text("Mod não encontrado. Use /iphone.")
             return
         warning = (
-            "\n⚠️ Só para iOS abaixo de 27 (Ajustes > Geral > Sobre); "
-            "iOS 27+ dá ban. Sem garantia contra ban."
+            "\n⚠️ Funciona nos aparelhos com iOS abaixo do 27. "
+            "Antes de comprar, confere tua versão em "
+            "Ajustes > Geral > Sobre. Sem garantia contra ban."
             if mod_id == "athena" else
             "\n⚠️ Certificado GBOX/ESIGN vendido separado. "
             "Use conta nova criada pelo software, nunca entre "
@@ -1927,9 +1929,9 @@ def _group_support_fallback(text: str) -> str | None:
     """
     low = _norm_text(text)
     if "ios 27" in low or ("27" in low and "iphone" in low):
-        return ("⚠️ Athena de iPhone é só pra iOS abaixo do 27. "
-                "Confere tua versão em Ajustes > Geral > Sobre: "
-                "se for 27 ou acima, dá ban. 👊")
+        return ("⚠️ O Athena de iPhone funciona nos aparelhos "
+                "com iOS abaixo do 27. Antes de comprar, confere "
+                "tua versão em Ajustes > Geral > Sobre. 👊")
     if ("installation cancelled" in low or "cancelled by user" in low
             or "instalacao cancelada" in low):
         return ("Erro Installation cancelled by user no Athena: "
