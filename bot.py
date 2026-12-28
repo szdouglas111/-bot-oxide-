@@ -30,6 +30,7 @@ import ai_chat
 import aqua_api
 import aqua_integration
 import daily_post
+import divulgadores
 import delivery_files
 import keys_store
 import multipanel_api
@@ -2090,6 +2091,37 @@ async def resumo_cmd(update: Update,
     await update.message.reply_text(sales_summary_text())
 
 
+async def divulgadores_cmd(update: Update,
+                           context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Resumo de comissão dos divulgadores (só do dono).
+
+    Junta as vendas pagas que vieram pelo link pessoal do
+    /indicacao de cada divulgador, separa por plano (1d/7d/30d)
+    e calcula a comissão da semana (R$ 2,50/8,00/12,00).
+    Cliente comum não vê nada: sem resposta pra quem não é dono.
+    """
+    if not is_admin(update.effective_user.id):
+        return
+    data = referrals.load_all()
+    orders = orders_store.list_all_orders()
+    names = {}
+    referrer_ids = {str(s.get("referrer"))
+                    for s in divulgadores.collect_sales(data, orders)
+                    if s.get("referrer")}
+    for referrer_id in referrer_ids:
+        try:
+            chat = await context.bot.get_chat(int(referrer_id))
+            label = chat.first_name or ""
+            if chat.username:
+                label = (label + f" @{chat.username}").strip()
+            if label:
+                names[referrer_id] = label
+        except Exception:
+            pass  # sem nome, o resumo mostra só o ID
+    await update.message.reply_text(
+        divulgadores.summary_text(data, orders, PLANS, names))
+
+
 # Aviso de vencimento da key (renovação): duração e antecedência por plano.
 # Gmail não entra. Pedidos antigos sem delivered_at são ignorados (sem spam).
 EXPIRY_PLANS = {
@@ -2921,6 +2953,7 @@ def main() -> None:
     app.add_handler(CommandHandler("ensinamentos", ensinamentos_cmd))
     app.add_handler(CommandHandler("desensinar", desensinar_cmd))
     app.add_handler(CommandHandler("resumo", resumo_cmd))
+    app.add_handler(CommandHandler("divulgadores", divulgadores_cmd))
     app.add_handler(CommandHandler("indicacao", indicacao_cmd))
     app.add_handler(CommandHandler("revenda", revenda_cmd))
     app.add_handler(CommandHandler("revendedor_add", revendedor_add_cmd))
