@@ -37,8 +37,19 @@ def register(referred_id: int, referrer_id: int) -> bool:
         return True
 
 
-def count_purchase(order_id: str, buyer_id: int):
-    """Conta a compra para quem indicou. Retorna (referrer_id, total) ou None."""
+def load_all() -> dict:
+    """Dados completos das indicações (pro resumo /divulgadores)."""
+    with _lock:
+        return _load()
+
+
+def count_purchase(order_id: str, buyer_id: int, plan_id: str = None):
+    """Conta a compra para quem indicou. Retorna (referrer_id, total) ou None.
+
+    Além da contagem do desconto, grava a venda em data["sales"]
+    (plano + data) pro resumo de comissão dos divulgadores
+    (/divulgadores). A regra do desconto não muda.
+    """
     with _lock:
         data = _load()
         if order_id in data["counted_orders"]:
@@ -47,6 +58,14 @@ def count_purchase(order_id: str, buyer_id: int):
         if not referrer:
             return None
         data["counted_orders"].append(order_id)
+        from datetime import datetime, timezone
+        data.setdefault("sales", []).append({
+            "order_id": order_id,
+            "referrer": referrer,
+            "buyer": buyer_id,
+            "plan_id": plan_id,
+            "at": datetime.now(timezone.utc).isoformat(),
+        })
         total = int(data["counts"].get(str(referrer), 0)) + 1
         data["counts"][str(referrer)] = total
         if total % 2 == 0:
