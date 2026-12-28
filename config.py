@@ -108,11 +108,19 @@ for _days, _price in ATHENA_ANDROID_PRICES.items():
 # iOS: certificado GBOX/ESIGN vendido SEPARADO (avisar antes da compra).
 # Android PUBG: NAO anunciar "sem root" (instalacao nao confirmada).
 OTHER_GAMES = [
+    ("oxide", "Oxide: Survival Island"),
     ("pubg", "PUBG Mobile"),
+    ("freefire", "Free Fire"),
     ("valorant", "Valorant Mobile"),
     ("deltaforce", "Delta Force Mobile"),
     ("counterflame", "Counterflame Mobile"),
     ("codm", "Call of Duty Mobile"),
+    ("rust", "Rust Mobile"),
+    ("arena", "Arena Breakout"),
+    ("wildrift", "League of Legends: Wild Rift"),
+    ("mlbb", "Mobile Legends"),
+    ("ballpool", "8 Ball Pool"),
+    ("outros", "Outros mods"),
 ]
 # mod_id -> (game, rotulo, plataforma, {dias: (plan_id, preco_brl)})
 OTHER_GAME_MODS = {
@@ -120,17 +128,22 @@ OTHER_GAME_MODS = {
         {1: ("tracexpubgios1", 11.90), 7: ("tracexpubgios7", 33.90),
          30: ("tracexpubgios30", 68.90)}),
     "oasis_pubg_ios": ("pubg", "Oasis PUBG iOS", "ios",
-        {1: ("oasispubgios1", 22.90)}),
+        {1: ("oasispubgios1", 22.90), 7: ("oasispubgios7", 73.90),
+         30: ("oasispubgios30", 159.90)}),
     "vnhax_pubg_ios": ("pubg", "VNHax PUBG iOS", "ios",
-        {1: ("vnhaxpubgios1", 11.90), 30: ("vnhaxpubgios30", 90.90)}),
+        {1: ("vnhaxpubgios1", 11.90), 7: ("vnhaxpubgios7", 45.90),
+         30: ("vnhaxpubgios30", 90.90)}),
     "kingmod_pubg_android": ("pubg", "KingMod PUBG Android", "android",
-        {1: ("kingmodpubgandroid1", 22.90)}),
+        {1: ("kingmodpubgandroid1", 22.90),
+         7: ("kingmodpubgandroid7", 68.90),
+         30: ("kingmodpubgandroid30", 182.90)}),
     "zolocheats_pubg_android": ("pubg", "Zolocheats PUBG Android", "android",
         {1: ("zolocheatspubgandroid1", 11.90),
          7: ("zolocheatspubgandroid7", 45.90),
          30: ("zolocheatspubgandroid30", 68.90)}),
     "obsidian_pubg_android": ("pubg", "Obsidian Bypass PUBG Android", "android",
         {1: ("obsidianpubgandroid1", 16.90),
+         7: ("obsidianpubgandroid7", 56.90),
          30: ("obsidianpubgandroid30", 102.90)}),
     "tracex_valorant_ios": ("valorant", "Tracex Valorant Mobile iOS", "ios",
         {1: ("tracexvalorantios1", 11.90), 7: ("tracexvalorantios7", 56.90),
@@ -141,10 +154,68 @@ OTHER_GAME_MODS = {
          30: ("tracexdeltaforceios30", 113.90)}),
     "tracex_counterflame_ios": ("counterflame", "Tracex Counterflame iOS", "ios",
         {1: ("tracexcounterflameios1", 16.90),
-         7: ("tracexcounterflameios7", 56.90)}),
+         7: ("tracexcounterflameios7", 56.90),
+         30: ("tracexcounterflameios30", 113.90)}),
     "tracex_codm_ios": ("codm", "Tracex Call of Duty Mobile iOS", "ios",
-        {1: ("tracexcodmios1", 16.90)}),
+        {1: ("tracexcodmios1", 16.90), 7: ("tracexcodmios7", 56.90),
+         30: ("tracexcodmios30", 113.90)}),
 }
+
+# CATALOGO COMPLETO (pedido do Douglas 2026-12-28): todos os mods da
+# loja aparecem no menu, separados por jogo e plataforma, com linha
+# explicando o mod. Mod EM ATUALIZACAO (status conferido 2026-12-28)
+# ou sem confirmacao de funcionamento/estoque/app: aparece, mas o bot
+# avisa que esta em atualizacao e NAO gera Pix (updating=True).
+# Precos de referencia dos arquivos de 25/12 (custo x ~2, ,90).
+# mod_id -> (game, rotulo, plataforma, {dias:(plan_id,preco)}, descricao)
+CATALOG_MODS = {
+ "cry4me_oxide_android": ("oxide","Cry4me Oxide Android","android",{1:("cry4meandroid1",22.90),7:("cry4meandroid7",59.90),30:("cry4meandroid30",139.90)},"Mod de Oxide para Android. Instalação e requisitos confirmados pelo suporte antes de ativar."),
+ "magic_oxide_android": ("oxide","Magic Oxide Android","android",{1:("magicandroid1",29.90),7:("magicandroid7",109.90),14:("magicandroid14",179.90)},"Mod de Oxide para Android. Instalação e requisitos confirmados pelo suporte antes de ativar."),
+ "etacheat_oxide_android": ("oxide","ETACHEAT Oxide Android","android",{1:("etacheatandroid1",22.90),7:("etacheatandroid7",68.90),30:("etacheatandroid30",136.90)},"Mod de Oxide para Android."),
+ "sapphire_oxide_ios": ("oxide","Sapphire Oxide iPhone","ios",{1:("sapphireios1",22.90),7:("sapphireios7",79.90),30:("sapphireios30",182.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
+ "tracex_oxide_ios": ("oxide","Tracex Oxide iPhone","ios",{30:("tracexoxideios30",113.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
+ "jarvis_oxide_ios": ("oxide","Jarvis Oxide iPhone","ios",{1:("jarvisios1",22.90),7:("jarvisios7",68.90),30:("jarvisios30",136.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
+ "aq_oxide_ios": ("oxide","AQ Oxide iPhone","ios",{1:("aqoxideios1",16.90),7:("aqoxideios7",68.90),30:("aqoxideios30",125.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
+ "athena_rust_ios": ("rust","Athena Rust Mobile iPhone","ios",{1:("athenarustios1",16.90),7:("athenarustios7",56.90),30:("athenarustios30",113.90)},"Mod de Rust Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "drip_modapk_ff_android": ("freefire","Drip Client Free Fire Android (ModApk)","android",{1:("dripffandroid1",11.90),7:("dripffandroid7",33.90),30:("dripffandroid30",68.90)},"Mod de Free Fire para Android."),
+ "drip_wire_ff_android": ("freefire","Drip Client Free Fire Android (Wire)","android",{1:("dripwireffandroid1",11.90),7:("dripwireffandroid7",56.90)},"Mod de Free Fire para Android."),
+ "ultima_ff_ios": ("freefire","Ultima Free Fire iPhone","ios",{1:("ultimaffios1",22.90),7:("ultimaffios7",68.90),30:("ultimaffios30",159.90)},"Mod de Free Fire para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "gbd_cod_android": ("codm","GBD Call of Duty Mobile Android","android",{1:("gbdcodandroid1",33.90),7:("gbdcodandroid7",73.90),30:("gbdcodandroid30",159.90)},"Mod de Call of Duty Mobile para Android."),
+ "cloud_cod_ios": ("codm","Cloud Call of Duty Mobile iPhone","ios",{1:("cloudcodios1",22.90),7:("cloudcodios7",68.90),30:("cloudcodios30",136.90)},"Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "contrahax_pubg_ios": ("pubg","ContraHax PUBG iPhone","ios",{1:("contrahaxpubgios1",11.90),7:("contrahaxpubgios7",45.90),30:("contrahaxpubgios30",90.90)},"Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "dolphin_pubg_ios": ("pubg","Dolphin PUBG iPhone","ios",{7:("dolphinpubgios7",45.90),30:("dolphinpubgios30",90.90)},"Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "shield_pubg_android": ("pubg","Shield Zero Trace PUBG Android","android",{1:("shieldpubgandroid1",22.90),7:("shieldpubgandroid7",68.90),30:("shieldpubgandroid30",113.90)},"Mod de PUBG Mobile para Android."),
+ "sapphire_counterflame_ios": ("counterflame","Sapphire Counterflame iPhone","ios",{1:("sapphirecounterflameios1",22.90),7:("sapphirecounterflameios7",90.90),30:("sapphirecounterflameios30",182.90)},"Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "tracex_arena_ios": ("arena","Tracex Arena Breakout iPhone","ios",{1:("tracexarena ios1".replace(" ",""),16.90),7:("tracexarenaios7",56.90),30:("tracexarenaios30",113.90)},"Mod de Arena Breakout para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "tracex_wildrift_ios": ("wildrift","Tracex Wild Rift iPhone","ios",{1:("tracexwildriftios1",16.90),7:("tracexwildriftios7",56.90),30:("tracexwildriftios30",113.90)},"Mod de Wild Rift para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "tryn_wildrift_android": ("wildrift","Tryn Wild Rift Android","android",{1:("trynwildriftandroid1",33.90),7:("trynwildriftandroid7",136.90),30:("trynwildriftandroid30",273.90)},"Mod de Wild Rift para Android."),
+ "tryn_wildrift_ios": ("wildrift","Tryn Wild Rift iPhone","ios",{1:("trynwildriftios1",33.90),7:("trynwildriftios7",136.90),30:("trynwildriftios30",273.90)},"Mod de Wild Rift para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "thebest_mlbb_android": ("mlbb","The Best Mobile Legends Android","android",{1:("thebestmlbbandroid1",22.90),7:("thebestmlbbandroid7",56.90),30:("thebestmlbbandroid30",113.90)},"Mod de Mobile Legends para Android."),
+ "thebest_mlbb_root_android": ("mlbb","The Best Mobile Legends Android COM ROOT","android",{1:("thebestmlbbroot1",22.90),7:("thebestmlbbroot7",56.90),30:("thebestmlbbroot30",113.90)},"Mod de Mobile Legends para Android COM ROOT."),
+ "aimx_ballpool_android": ("ballpool","Aim-X 8 Ball Pool Android","android",{1:("aimxballpoolandroid1",22.90),7:("aimxballpoolandroid7",56.90),30:("aimxballpoolandroid30",113.90)},"Mod de 8 Ball Pool para Android."),
+ "wizard_ballpool_ios": ("ballpool","Wizard 8 Ball Pool iPhone","ios",{1:("wizardballpoolios1",22.90),7:("wizardballpoolios7",68.90),30:("wizardballpoolios30",136.90)},"Mod de 8 Ball Pool para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "star_ios": ("outros","Star iPhone","ios",{1:("starios1",11.90),7:("starios7",33.90),30:("starios30",68.90)},"Mod para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "hkernel_android_root": ("outros","H-Kernel Android COM ROOT","android",{1:("hkernelandroid1",16.90),7:("hkernelandroid7",45.90),30:("hkernelandroid30",90.90)},"Mod para Android COM ROOT."),
+ "kernelcheat_android_root": ("outros","Kernel Cheat Android COM ROOT","android",{1:("kernelcheatandroid1",22.90),7:("kernelcheatandroid7",73.90),30:("kernelcheatandroid30",187.90)},"Mod para Android COM ROOT."),
+ "kernelcheatpro_android_root": ("outros","Kernel Cheat Pro Android COM ROOT","android",{1:("kernelcheatproandroid1",28.90),7:("kernelcheatproandroid7",90.90),30:("kernelcheatproandroid30",273.90)},"Mod para Android COM ROOT."),
+}
+for _mod_id, (_game, _label, _platform, _plans, _desc) in CATALOG_MODS.items():
+    OTHER_GAME_MODS[_mod_id] = (_game, _label, _platform, _plans)
+MOD_DESCRIPTIONS = {m: v[4] for m, v in CATALOG_MODS.items()}
+MOD_DESCRIPTIONS.update({
+ "tracex_pubg_ios": "Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
+ "oasis_pubg_ios": "Mod de PUBG Mobile para iPhone, ESP com importação do arquivo DATA da versão. Certificado vendido separado.",
+ "vnhax_pubg_ios": "Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "kingmod_pubg_android": "Mod de PUBG Mobile para Android.",
+ "zolocheats_pubg_android": "Mod de PUBG Mobile para Android.",
+ "obsidian_pubg_android": "Bypass de PUBG Mobile para Android.",
+ "tracex_valorant_ios": "Mod de Valorant Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "tracex_deltaforce_ios": "Mod de Delta Force Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "tracex_counterflame_ios": "Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "tracex_codm_ios": "Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+})
+UPDATING_MODS = set(CATALOG_MODS)
+
 OTHER_GAME_PLAN_IDS = []
 for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
     for _days, (_plan_id, _price) in _plans.items():
@@ -157,6 +228,8 @@ for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
             "game": _game,
             "platform": _platform,
             "mod": _mod_id,
+            "updating": _mod_id in UPDATING_MODS,
+            "description": MOD_DESCRIPTIONS.get(_mod_id, ""),
         }
         OTHER_GAME_PLAN_IDS.append(_plan_id)
 
