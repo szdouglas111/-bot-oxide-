@@ -83,6 +83,15 @@ DEFAULT_PRODUCT_MAP = {
     # Jarvis Oxide Android Lite 1 dia (Douglas confirmou funcionando
     # 2026-12-25; duracao assumida 1 dia, custo US$ 1).
     "jarvisandroid1": 256,
+    # Extensoes de mods ja funcionando (status Undetected conferido
+    # 2026-12-28; IDs/custos dos prints de 25/12). Gate de estoque/
+    # saldo protege: sem estoque nao gera Pix.
+    "oasispubgios7": 17, "oasispubgios30": 18,
+    "vnhaxpubgios7": 95,
+    "kingmodpubgandroid7": 29, "kingmodpubgandroid30": 30,
+    "obsidianpubgandroid7": 8,
+    "tracexcounterflameios30": 197,
+    "tracexcodmios7": 211, "tracexcodmios30": 212,
 }
 
 
