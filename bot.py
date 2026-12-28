@@ -1447,58 +1447,73 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
 
 # ---------------- Admin (só o Douglas) ----------------
 
-def _format_stock(counts, bonus_counts, used):
-    """Estoque curto pro Douglas bater o olho (pedido 2026-12-25):
-    categoria + 🟢 tem / 🔴 zerado + nome curto: quantidade."""
-    def line(plan_id, name=None):
+def _manual_stock_lines(counts, bonus_counts=None):
+    """Estoque manual legível pro Douglas (pedido 2026-12-27): agrupado
+    por mod, nome em português, SÓ planos com estoque > 0. Nada de
+    código interno (tracexpubgios30 etc.) nem lista gigante de zeros;
+    plano zerado vende pela compra automática dos fornecedores."""
+    bonus_counts = bonus_counts or {}
+
+    def item(plan_id, label):
         n = counts.get(plan_id, 0)
+        if not n:
+            return None
         bonus = bonus_counts.get(plan_id, 0)
         note = f" ({bonus} c/ bônus)" if bonus else ""
-        return f"{'🟢' if n else '🔴'} {name or plan_id}: {n}{note}"
+        return f"{label}: {n}{note}" if label else f"{n}{note}"
 
     groups = [
-        ("🤖 AQUA Android (root)",
-         [("teste", None), ("24h", None), ("7d", None),
-          ("15d", None), ("30d", None)]),
-        ("🤖 ATHENA Android (sem root)",
-         [("athenaandroid1", "aa1"), ("athenaandroid7", "aa7"),
-          ("athenaandroid30", "aa30")]),
-        ("🛡️ JARVIS Android Lite",
-         [("jarvisandroid1", None)]),
-        ("🍎 iPhone",
-         [("athena1", None), ("athena7", None), ("athena30", None),
-          ("ultima1", None), ("ultima7", None), ("ultima30", None),
-          ("certificado", None)]),
+        ("Aqua", [("teste", "teste"), ("24h", "24h"), ("7d", "7d"),
+                  ("15d", "15d"), ("30d", "30d")]),
+        ("Athena Android", [("athenaandroid1", "1 dia"),
+                            ("athenaandroid7", "7 dias"),
+                            ("athenaandroid30", "30 dias")]),
+        ("Jarvis Android Lite", [("jarvisandroid1", "1 dia")]),
+        ("Athena iOS", [("athena1", "1 dia"), ("athena7", "7 dias"),
+                        ("athena30", "30 dias")]),
+        ("Ultima iOS", [("ultima1", "1 dia"), ("ultima7", "7 dias"),
+                        ("ultima30", "30 dias")]),
+        ("Certificado GBOX/ESIGN", [("certificado", None)]),
+        ("Gmail", [("gmail", None)]),
     ]
-    lines = ["📦 ESTOQUE", "🟢 tem · 🔴 zerado",
-             "🔌 Aqua zerado ainda vende se tiver saldo na carteira "
-             "Aqua (vê em /aqua); MultiPanel idem (/multipanel)."]
-    shown = {"gmail", "gmail10"}
-    for title, items in groups:
-        lines += ["", title]
-        for plan_id, name in items:
-            shown.add(plan_id)
-            lines.append(line(plan_id, name))
-    og = [pid for pid, plan in PLANS.items()
-          if plan.get("other_game") and pid not in shown]
-    if og:
-        lines += ["", "🎮 Outros jogos (manual; venda automática "
-                  "pelo MultiPanel)"]
-        lines += [line(pid) for pid in og]
-        shown.update(og)
-    # Plano novo que entrar no PLANS não some da tela.
-    extra = [pid for pid in PLANS if pid not in shown]
-    if extra:
-        lines += ["", "📦 Outros"]
-        lines += [line(pid, PLAN_DISPLAY_NAMES.get(pid)) for pid in extra]
-    gmail_n = counts.get("gmail", 0)
-    lines += ["", "📧 Gmail",
-              line("gmail"),
-              f"{'🟢' if gmail_n >= 10 else '🔴'} lote de 10: "
-              f"{gmail_n // 10} lote(s)",
-              "", "👤 Contas level: automáticas direto da Aqua "
-              "(saldo em /aqua), sem estoque manual",
-              f"✅ Já entregues: {used}",
+    lines, shown = [], {"gmail10"}  # lote sai do mesmo estoque gmail
+    for name, items in groups:
+        parts = [item(pid, label) for pid, label in items]
+        shown.update(pid for pid, _ in items)
+        parts = [part for part in parts if part]
+        if parts:
+            lines.append(f"• {name}: " + " | ".join(parts))
+    # Outros jogos agrupados pelo nome legível do plano (sem código).
+    og = {}
+    for pid, plan in PLANS.items():
+        if not plan.get("other_game"):
+            continue
+        shown.add(pid)
+        part = item(pid, plan.get("duration") or "")
+        if part:
+            og.setdefault(plan["label"].split(" — ")[0], []).append(part)
+    for name, parts in og.items():
+        lines.append(f"• {name}: " + " | ".join(parts))
+    # Plano novo/extra com estoque não some da tela (nome legível).
+    for pid, n in counts.items():
+        if n and pid not in shown:
+            label = PLANS.get(pid, {}).get("label", "Outro plano")
+            lines.append(f"• {label}: {n}")
+    return lines
+
+
+def _format_stock(counts, bonus_counts, used):
+    """Estoque curto pro Douglas bater o olho: só o que tem manual,
+    resto é compra automática dos fornecedores."""
+    lines = ["📦 ESTOQUE MANUAL (só o que tem)"]
+    stock_lines = _manual_stock_lines(counts, bonus_counts)
+    lines += stock_lines or ["• nenhum — tudo automático"]
+    lines += ["",
+              "🤖 Restante dos planos: compra automática dos "
+              "fornecedores (sem estoque manual)",
+              "👤 Contas level: automáticas direto da Aqua "
+              "(saldo em /aqua)",
+              f"✅ Já entregues no total: {used}",
               "Adicionar: /addkey PLANO KEY"]
     return "\n".join(lines)
 
@@ -2005,11 +2020,18 @@ def sales_summary_text() -> str:
         if created >= since:
             sold += 1
             total += float(order.get("price") or 0)
-    stock = keys_store.count_by_plan()
-    stock_text = " · ".join(f"{p}: {n}" for p, n in stock.items())
-    return (f"📊 Resumo das últimas 24h\n"
-            f"Vendas pagas: {sold} (R$ {total:.2f})\n"
-            f"Estoque: {stock_text}")
+    total_txt = f"{total:.2f}".replace(".", ",")
+    lines = ["📊 RESUMO — ÚLTIMAS 24H",
+             f"💰 Vendas pagas: {sold}",
+             f"💵 Total recebido: R$ {total_txt}",
+             "———",
+             "📦 Estoque manual (só o que tem):"]
+    stock_lines = _manual_stock_lines(keys_store.count_by_plan())
+    lines += stock_lines or ["• nenhum — tudo automático"]
+    lines += ["🤖 Restante dos planos: compra automática dos "
+              "fornecedores (sem estoque manual)",
+              f"✅ Já entregues no total: {keys_store.count_used()}"]
+    return "\n".join(lines)
 
 
 async def resumo_cmd(update: Update,
