@@ -272,7 +272,8 @@ def deliver_account(order: dict) -> None:
                       order["order_id"])
     try:
         counted = referrals.count_purchase(order["order_id"],
-                                           order["telegram_id"])
+                                           order["telegram_id"],
+                                           order.get("plan_id"))
         if counted and counted[1] % 2 == 0:
             send_telegram_message(
                 counted[0],
@@ -548,7 +549,7 @@ def _deliver_key(order: dict) -> None:
     # Indicação: conta a compra para quem indicou.
     try:
         counted = None if order.get("reseller") else referrals.count_purchase(
-            order["order_id"], order["telegram_id"])
+            order["order_id"], order["telegram_id"], order.get("plan_id"))
         if counted:
             referrer_id, total = counted
             if total % 2 == 0:
