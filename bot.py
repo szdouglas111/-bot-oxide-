@@ -43,7 +43,7 @@ import reseller_applications
 from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
                     RESELLER_PACKAGE_LABEL, RESELLER_PACKAGE_PLAN_ID,
                     RESELLER_PACKAGE_PLANS, RESELLER_PACKAGE_PRICE,
-                    IOS_MODS, OTHER_GAMES, OTHER_GAME_MODS,
+                    IOS_MODS, OTHER_GAMES, OTHER_GAME_MODS, MOD_DESCRIPTIONS,
                     PLAN_DISPLAY_NAMES, RESELLER_PRICES, is_admin,
                     resolve_plan_id,
                     validate_config)
@@ -139,6 +139,15 @@ def android_keyboard() -> InlineKeyboardMarkup:
             callback_data="jarvis_menu",
             api_kwargs={"style": "success"})],
         [InlineKeyboardButton(
+            "🔥 CRY4ME OXIDE Android — em atualização",
+            callback_data="og_mod:cry4me_oxide_android")],
+        [InlineKeyboardButton(
+            "✨ MAGIC OXIDE Android — em atualização",
+            callback_data="og_mod:magic_oxide_android")],
+        [InlineKeyboardButton(
+            "⚡ ETACHEAT OXIDE Android — em atualização",
+            callback_data="og_mod:etacheat_oxide_android")],
+        [InlineKeyboardButton(
             "🎮 Outros jogos — Android",
             callback_data="og_menu:android",
             api_kwargs={"style": "success"})],
@@ -164,6 +173,12 @@ def ios_keyboard() -> InlineKeyboardMarkup:
         f"🔐 Certificado GBOX/ESIGN · R$ {price}",
         callback_data="plan:certificado",
         api_kwargs={"style": "success"})])
+    for _mid, _lbl in (("sapphire_oxide_ios", "💎 SAPPHIRE OXIDE iPhone — em atualização"),
+                       ("tracex_oxide_ios", "🎯 TRACEX OXIDE iPhone — em atualização"),
+                       ("jarvis_oxide_ios", "🛡️ JARVIS OXIDE iPhone — em atualização"),
+                       ("aq_oxide_ios", "🔷 AQ OXIDE iPhone — em atualização")):
+        buttons.append([InlineKeyboardButton(
+            _lbl, callback_data=f"og_mod:{_mid}")])
     buttons.append([InlineKeyboardButton(
         "🎮 Outros jogos — iPhone",
         callback_data="og_menu:ios",
@@ -245,7 +260,7 @@ def other_games_text(platform: str) -> str:
 
 def _games_for_platform(platform: str):
     return [(gid, name) for gid, name in OTHER_GAMES
-            if any(g == gid and plat == platform
+            if gid != "oxide" and any(g == gid and plat == platform
                    for g, _l, plat, _p in OTHER_GAME_MODS.values())]
 
 
@@ -300,13 +315,16 @@ def other_game_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
             f"🎮 {label} — Acesso {plan['duration']} · R$ {price}",
             callback_data=f"plan:{plan_id}",
             api_kwargs={"style": "success"})])
-    if platform == "ios":
+    updating = any(PLANS[p].get("updating") for p, _ in plans.values())
+    if platform == "ios" and not updating:
         cert_price = f"{PLANS['certificado']['price']:.2f}".replace(".", ",")
         buttons.append([InlineKeyboardButton(
             f"🔐 Certificado GBOX/ESIGN · R$ {cert_price}",
             callback_data="plan:certificado",
             api_kwargs={"style": "success"})])
-    buttons.append(_back_main_row(f"og_game:{game}:{platform}"))
+    back = ("platform_android" if platform == "android" else "ios_menu") \
+        if game == "oxide" else f"og_game:{game}:{platform}"
+    buttons.append(_back_main_row(back))
     return InlineKeyboardMarkup(buttons)
 
 
@@ -318,10 +336,22 @@ def other_game_mod_text(mod_id: str) -> str:
         f"{PLANS[plans[d][0]]['price']:.2f}".replace(".", ",")
         for d in sorted(plans))
     crumb = "🍎 iPhone" if platform == "ios" else "🤖 Android"
+    updating = any(PLANS[p].get("updating") for p, _ in plans.values())
+    desc = MOD_DESCRIPTIONS.get(mod_id, "")
     lines = [f"{crumb} › {game_name} › {label}",
-             "Passo 3 de 3: escolha os dias", "", prices, "",
-             "Pagamento via Pix e entrega automática aqui no bot."]
-    if platform == "ios":
+             "Passo 3 de 3: escolha os dias", ""]
+    if desc:
+        lines += [desc, ""]
+    lines += [prices, ""]
+    if updating:
+        lines.append(
+            "🔧 ESTE MOD ESTÁ EM ATUALIZAÇÃO no momento e NÃO dá "
+            "para comprar agora. Nenhum Pix é gerado. Assim que "
+            "voltar a funcionar, ele libera aqui no bot. Enquanto "
+            "isso, escolha outro mod da lista.")
+    else:
+        lines.append("Pagamento via Pix e entrega automática aqui no bot.")
+    if platform == "ios" and not updating:
         lines.append(
             "🍎 Instalação no iPhone usa certificado GBOX/ESIGN "
             "vendido SEPARADO (botão abaixo ou seção 🍎 iPhone), "
@@ -344,7 +374,8 @@ ANDROID_MENU_TEXT = (
     "🔑 AQUA Oxide — COM ROOT\n"
     "🤖 ATHENA Oxide — SEM ROOT\n"
     "🛡️ JARVIS Oxide Lite — 1 dia R$ 11,90\n"
-    "🎮 Outros jogos Android (PUBG)\n\n"
+    "🔥 Cry4me / ✨ Magic / ⚡ Etacheat Oxide — em atualização\n"
+    "🎮 Outros jogos Android (PUBG, Free Fire, COD e mais)\n\n"
     "Pagamento via Pix e entrega automática aqui no bot.\n"
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
 
@@ -375,6 +406,7 @@ IOS_MENU_TEXT = (
     "Só hacks para iPhone aqui. Escolha o produto:\n"
     "Mods Oxide iOS: 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
     "Certificado GBOX/ESIGN: R$ 29,90\n"
+    "💎 Sapphire / 🎯 Tracex / 🛡️ Jarvis / 🔷 AQ Oxide — em atualização\n"
     "🎮 Outros jogos iPhone no botão abaixo.\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
@@ -1309,6 +1341,16 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if not plan:
             await query.message.reply_text("Plano não encontrado. Use /start.")
             return
+        if plan.get("updating"):
+            await query.message.reply_text(
+                f"🔧 {plan['label']}\n\n"
+                + (plan.get("description") or "") + "\n\n"
+                "Este mod está EM ATUALIZAÇÃO no momento e não dá "
+                "para comprar agora. Nenhum Pix foi gerado. Assim "
+                "que voltar a funcionar, ele libera aqui no bot.",
+                reply_markup=InlineKeyboardMarkup(
+                    [_back_main_row(_plan_back_callback(plan_id, plan))]))
+            return
         if plan_id == "teste":
             previous = orders_store.list_orders_for_user(user.id)
             if any(o.get("status") in ("paid", "delivered") for o in previous):
@@ -1334,6 +1376,11 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text("Plano não encontrado. Use /start.")
         return
 
+    if plan.get("updating"):
+        await query.message.reply_text(
+            "🔧 Este mod está em atualização e não dá para comprar "
+            "agora. Nenhum Pix foi gerado.")
+        return
     if is_reseller_order and plan_id not in RESELLER_PRICES:
         await query.message.reply_text("Plano de revenda não encontrado. Use /revenda.")
         return
