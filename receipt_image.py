@@ -525,8 +525,8 @@ def build_receipt_png(plan_label: str, price: float, order_id: str,
     d.rectangle([0, 0, W, 14], fill=RED)
 
     # Cabeçalho da loja.
-    _center(d, 84, "O ÚLTIMO OXIDE", _font(76, bold=True), RED)
-    _center(d, 178, "C H E A T S", _font(44, bold=True), WHITE)
+    _center(d, 84, "ARCANJO", _font(88, bold=True), RED)
+    _center(d, 190, "M O D", _font(48, bold=True), WHITE)
     d.rounded_rectangle([W // 2 - 90, 252, W // 2 + 90, 258], radius=3,
                         fill=RED)
 
