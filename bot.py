@@ -1,4 +1,4 @@
-"""Bot de vendas O ÚLTIMO OXIDE (@oultimooxide_bot).
+"""Bot de vendas ARCANJO MOD (@oultimooxide_bot).
 
 Fluxo:
   /start -> mostra os planos (botões)
@@ -424,7 +424,9 @@ IOS_MENU_TEXT = (
 
 def welcome_text() -> str:
     lines = [
-        "🎮 *O ÚLTIMO OXIDE* | Vendas, novidades e suporte.",
+        "🎮 *ARCANJO MOD* | Vendas, novidades e suporte.",
+        "🔥 Antiga O ÚLTIMO OXIDE — mesma loja, mesmo dono, "
+        "nome novo!",
         "Atendimento rápido para nossos clientes!",
         "",
         "Passo 1 de 3: escolha seu aparelho — Android ou iPhone?",
@@ -545,7 +547,7 @@ async def contas_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 async def grupo_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     await update.message.reply_text(
-        "👥 Grupo oficial O ÚLTIMO OXIDE — vendas, novidades, "
+        "👥 Grupo oficial ARCANJO MOD — vendas, novidades, "
         "comprovantes e suporte:\n" + GROUP_LINK,
         reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(
             "👥 Entrar no grupo oficial", url=GROUP_LINK)]]))
@@ -561,7 +563,7 @@ async def suporte_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
                 [InlineKeyboardButton("👥 Grupo oficial", url=GROUP_LINK)]]))
         return
     await update.message.reply_text(
-        "❓ Suporte O ÚLTIMO OXIDE\n\n"
+        "❓ Suporte ARCANJO MOD\n\n"
         "Escreve sua dúvida aqui mesmo nesta conversa que o atendimento "
         "responde. Se for sobre um pedido, manda o código dele "
         "(ex.: OX-XXXXXXXXXX).\n\n"
@@ -588,7 +590,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     except Exception:
         log.exception("Falha no /start, enviando menu simples")
         await update.message.reply_text(
-            "O ÚLTIMO OXIDE — escolha um plano:",
+            "ARCANJO MOD — escolha um plano:",
             reply_markup=plans_keyboard(update.effective_user.id))
 
 
@@ -697,7 +699,7 @@ async def revendedor_add_cmd(update, context):
             f"✅ Revendedor {target} autorizado. Peça para ele mandar /revenda aqui no bot.\n"
             + resellers.WARNING)
         try: await context.bot.send_message(chat_id=target, text=
-            "🤝 Você foi autorizado como revendedor do O ÚLTIMO OXIDE.\n"
+            "🤝 Você foi autorizado como revendedor da ARCANJO MOD.\n"
             "Mande /revenda aqui no bot para ver os preços.\n"+resellers.WARNING)
         except Exception: log.exception("Falha avisar novo revendedor")
     else:
@@ -741,7 +743,7 @@ async def _app_begin(update, context, reply):
     if reseller_applications.pending_for(user.id):
         await reply("⏳ Sua solicitação de revendedor já foi enviada e está aguardando a decisão do dono. Aguarde a resposta aqui no bot."); return
     context.user_data["reseller_app"] = {"step": "turnover", "answers": {}}
-    await reply("🤝 Solicitação de revendedor — O ÚLTIMO OXIDE\n\n"
+    await reply("🤝 Solicitação de revendedor — ARCANJO MOD\n\n"
                 "Qual é o seu faturamento mensal em USDT?\n"
                 "Mande só o número. Se ainda não vendeu nada, mande 0.",
                 reply_markup=APP_CANCEL_KB)
@@ -876,7 +878,7 @@ async def _app_callback(update, context):
         else:
             await query.message.reply_text(f"❌ Solicitação de {target} recusada.")
             try: await context.bot.send_message(chat_id=target, text=
-                "Obrigado pelo interesse em revender o O ÚLTIMO OXIDE. "
+                "Obrigado pelo interesse em revender a ARCANJO MOD. "
                 "No momento sua solicitação não foi aprovada. "
                 "Você pode continuar comprando normalmente pelo /start.")
             except Exception: log.exception("Falha avisar revendedor recusado")
@@ -1160,7 +1162,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         try:
             payment = create_pix_payment(
                 order_id=order["order_id"], amount=price,
-                description=f"O ÚLTIMO OXIDE — {label} "
+                description=f"ARCANJO MOD — {label} "
                             f"({order['order_id']})")
         except requests.HTTPError:
             log.exception("Mercado Pago recusou o Pix da conta")
@@ -1310,7 +1312,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         try:
             payment = create_pix_payment(
                 order_id=order["order_id"], amount=price,
-                description=(f"O ÚLTIMO OXIDE — {RESELLER_PACKAGE_LABEL} "
+                description=(f"ARCANJO MOD — {RESELLER_PACKAGE_LABEL} "
                              f"({order['order_id']})"))
         except requests.HTTPError:
             log.exception("Mercado Pago recusou o Pix do pacote")
@@ -1472,7 +1474,7 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         payment = create_pix_payment(
             order_id=order["order_id"],
             amount=price,
-            description=f"O ÚLTIMO OXIDE — key {plan['label']} ({order['order_id']})",
+            description=f"ARCANJO MOD — key {plan['label']} ({order['order_id']})",
         )
     except requests.HTTPError:
         log.exception("Mercado Pago recusou o pagamento")
@@ -2054,7 +2056,7 @@ async def welcome(update: Update,
         name = member.first_name or "amigo"
         await msg.reply_text(
             f"Bem-vindo(a), {name}! 👋\n"
-            "🔥 O ÚLTIMO OXIDE — key AQUA para Oxide (Android com root)\n"
+            "🔥 ARCANJO MOD — key AQUA para Oxide (Android com root)\n"
             + ("💰 Teste R$ %.2f · 24h R$ %.2f · 7 dias R$ %.2f · "
              "15 dias R$ %.2f · 30 dias R$ %.2f\n" % (
                  PLANS['teste']['price'], PLANS['24h']['price'],
@@ -2916,6 +2918,40 @@ def main() -> None:
         raise SystemExit("Defina TELEGRAM_BOT_TOKEN no ambiente. Veja o README.md.")
 
     async def _post_init(app_):
+        # Rebranding 29/12/2026: nome e descricoes do bot via API
+        # (autorizado pelo Douglas). So aplica se estiver diferente
+        # do atual, pra nao bater no limite do Telegram a cada
+        # restart. O @username NAO muda aqui (decisao separada).
+        try:
+            _nome = "ARCANJO MOD"
+            _curta = ("🔥 ARCANJO MOD (antiga O ÚLTIMO OXIDE) — "
+                      "mods Android e iPhone, Pix e entrega "
+                      "automática.")
+            _longa = (
+                "🔥 ARCANJO MOD — antiga O ÚLTIMO OXIDE, mesma loja "
+                "e mesmo dono, só o nome mudou!\n\n"
+                "🎮 Mods para Android e iPhone: Oxide (Aqua com "
+                "root, Athena sem root, Athena/Ultima iOS), PUBG, "
+                "COD Mobile e outros jogos.\n"
+                "📧 Gmail e contas Oxide level.\n"
+                "⚡ Pagamento via Pix e entrega automática aqui "
+                "no bot.\n\n"
+                "👥 Grupo oficial: https://t.me/outimooxidechets\n"
+                "⚠️ Anti-golpe: venda só aqui no bot oficial. "
+                "Nunca pague Pix enviado por perfil no privado.")
+            if (await app_.bot.get_my_name()).name != _nome:
+                await app_.bot.set_my_name(name=_nome)
+                log.info("Nome do bot atualizado para %s.", _nome)
+            if (await app_.bot.get_my_short_description()
+                    ).short_description != _curta:
+                await app_.bot.set_my_short_description(
+                    short_description=_curta)
+            if (await app_.bot.get_my_description()
+                    ).description != _longa:
+                await app_.bot.set_my_description(
+                    description=_longa)
+        except Exception:
+            log.exception("Falha ao atualizar nome/descricao do bot")
         try:
             await app_.bot.set_my_commands(
                 PUBLIC_COMMANDS, scope=BotCommandScopeDefault())
@@ -2985,7 +3021,7 @@ def main() -> None:
     app.add_error_handler(_on_error)
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
-    log.info("Bot O ÚLTIMO OXIDE iniciado (polling).")
+    log.info("Bot ARCANJO MOD iniciado (polling).")
     app.run_polling(bootstrap_retries=10)
 
 
