@@ -425,8 +425,6 @@ IOS_MENU_TEXT = (
 def welcome_text() -> str:
     lines = [
         "🎮 *ARCANJO MOD* | Vendas, novidades e suporte.",
-        "🔥 Antiga O ÚLTIMO OXIDE — mesma loja, mesmo dono, "
-        "nome novo!",
         "Atendimento rápido para nossos clientes!",
         "",
         "Passo 1 de 3: escolha seu aparelho — Android ou iPhone?",
@@ -3007,12 +3005,10 @@ def main() -> None:
         # restart. O @username NAO muda aqui (decisao separada).
         try:
             _nome = "ARCANJO MOD"
-            _curta = ("🔥 ARCANJO MOD (antiga O ÚLTIMO OXIDE) — "
-                      "mods Android e iPhone, Pix e entrega "
-                      "automática.")
+            _curta = ("🔥 ARCANJO MOD — mods Android e iPhone, "
+                      "Pix e entrega automática.")
             _longa = (
-                "🔥 ARCANJO MOD — antiga O ÚLTIMO OXIDE, mesma loja "
-                "e mesmo dono, só o nome mudou!\n\n"
+                "🔥 ARCANJO MOD\n\n"
                 "🎮 Mods para Android e iPhone: Oxide (Aqua com "
                 "root, Athena sem root, Athena/Ultima iOS), PUBG, "
                 "COD Mobile e outros jogos.\n"
