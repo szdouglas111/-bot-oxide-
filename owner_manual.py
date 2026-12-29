@@ -30,7 +30,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 🛡️ Jarvis Android Lite 1 dia: venda automatica MultiPanel; manual /addkey jarvisandroid1 SUA-KEY
 🍎 iPhone: /addkey athena1 SUA-KEY · /addkey ultima1 SUA-KEY · /addkey certificado CODIGO
 📧 Gmail: /addkey gmail EMAIL:SENHA · vários: /addlote + lista
-🗑️ Tirar a última adicionada: /removerultima PLANO
+🗑️ Tirar a última adicionada: /removerultima PLANO · várias de uma vez: /removerultima PLANO QUANTIDADE (ex.: /removerultima gmail 2)
 🧠 Ensinar a IA: /ensinar texto (ou prints com legenda /ensinar)
 📚 Ver ensinamentos: /ensinamentos · tirar: /desensinar NUMERO
 🤝 Revendedor: /solicitacoes · /revendedores · /revendedor_add ID · /revendedor_remove ID
@@ -89,13 +89,16 @@ _ESTOQUE = """📦 Mexer no estoque, Douglas:
 Ver quanto tem de cada plano: /estoque
 Adicionar key: /addkey PLANO SUA-KEY
 Tirar a última que entrou (errou?): /removerultima PLANO
-Exemplo: /removerultima aa1
+Várias de uma vez: /removerultima PLANO QUANTIDADE
+Exemplos: /removerultima aa1 · /removerultima gmail 2
 Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30, athena1/7/30, ultima1/7/30, certificado + outros jogos (nomes no /estoque)"""
 
 _REMOVER = """🗑️ Tirar key do estoque, Douglas:
 Remove a ÚLTIMA que entrou naquele plano:
 /removerultima PLANO
-Exemplos: /removerultima teste · /removerultima aa1 · /removerultima gmail
+Pra tirar várias de uma vez, põe a quantidade no final:
+/removerultima PLANO QUANTIDADE
+Exemplos: /removerultima teste · /removerultima aa1 · /removerultima gmail 2
 Se a key tinha Gmail bônus pareado, ele sai junto.
 Depois confere: /estoque"""
 
