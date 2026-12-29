@@ -597,6 +597,13 @@ async def indicacao_cmd(update: Update,
     if not await _private_only(update):
         return
     user_id = update.effective_user.id
+    # Guarda nome/@usuario de quem pegou o link, pro dono saber
+    # quem é quem no /divulgadores.
+    referrals.remember_name(
+        user_id,
+        divulgadores.display_name(update.effective_user.first_name,
+                                  update.effective_user.last_name,
+                                  update.effective_user.username))
     total = referrals.count_for(user_id)
     await update.message.reply_text(
         "🎁 Seu link de indicação:\n"
@@ -2104,20 +2111,25 @@ async def divulgadores_cmd(update: Update,
         return
     data = referrals.load_all()
     orders = orders_store.list_all_orders()
-    names = {}
+    # Nome guardado quando a pessoa pegou o link no /indicacao;
+    # por cima, tenta o nome atual no Telegram (nome, sobrenome
+    # e @usuario). Se a busca falhar, fica o guardado; sem
+    # nenhum dos dois, o resumo mostra só o ID.
+    names = {str(k): v for k, v in (data.get("names") or {}).items()
+             if v}
     referrer_ids = {str(s.get("referrer"))
                     for s in divulgadores.collect_sales(data, orders)
                     if s.get("referrer")}
     for referrer_id in referrer_ids:
         try:
             chat = await context.bot.get_chat(int(referrer_id))
-            label = chat.first_name or ""
-            if chat.username:
-                label = (label + f" @{chat.username}").strip()
+            label = divulgadores.display_name(
+                chat.first_name, chat.last_name, chat.username)
             if label:
                 names[referrer_id] = label
+                referrals.remember_name(int(referrer_id), label)
         except Exception:
-            pass  # sem nome, o resumo mostra só o ID
+            pass  # busca falhou: vale o nome guardado, ou o ID
     await update.message.reply_text(
         divulgadores.summary_text(data, orders, PLANS, names))
 
