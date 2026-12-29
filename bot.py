@@ -1643,14 +1643,43 @@ async def stock_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 async def removerultima_cmd(update, context):
     if not is_admin(update.effective_user.id): return
-    plan=resolve_plan_id(context.args[0]) if context.args else "gmail"
-    removed = keys_store.remove_last_entry(plan)
-    if removed:
-        _key, bonus = removed
-        extra = " O Gmail bônus pareado saiu junto." if bonus else ""
+    args = context.args or []
+    plan=resolve_plan_id(args[0]) if args else "gmail"
+    qty = 1
+    if len(args) > 1:
+        try:
+            qty = int(args[1])
+            if qty <= 0:
+                raise ValueError
+        except ValueError:
+            await update.message.reply_text(
+                "Quantidade inválida. Usa assim: /removerultima gmail 2 "
+                "(plano e quantas tirar). Sem número, tira só 1.")
+            return
+    removed_count = 0
+    bonus_count = 0
+    for _ in range(qty):
+        removed = keys_store.remove_last_entry(plan)
+        if not removed:
+            break
+        removed_count += 1
+        if removed[1]:
+            bonus_count += 1
+    if removed_count:
+        extra = ""
+        if bonus_count == 1:
+            extra = " O Gmail bônus pareado saiu junto."
+        elif bonus_count > 1:
+            extra = f" {bonus_count} Gmails bônus pareados saíram junto."
+        if qty == 1:
+            text = f"Removida a última de {plan}.{extra}"
+        elif removed_count < qty:
+            text = (f"Removidas {removed_count} de {plan} "
+                    f"(pediu {qty}, mas só tinha {removed_count}).{extra}")
+        else:
+            text = f"Removidas {removed_count} de {plan}.{extra}"
         await update.message.reply_text(
-            f"Removida a última de {plan}.{extra} "
-            f"Estoque: {keys_store.count_available(plan)}")
+            f"{text} Estoque: {keys_store.count_available(plan)}")
     else:
         await update.message.reply_text("Nada pra remover.")
 
