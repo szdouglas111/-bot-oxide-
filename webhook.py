@@ -185,7 +185,7 @@ def deliver_reseller_package(order: dict) -> None:
                 if validity else
                 "⏰ Atenção: esse Gmail é temporário (geralmente 24-48 horas). Use logo.")
     lines += ["",
-              "🎉 Você agora é revendedor do O ÚLTIMO OXIDE!",
+              "🎉 Você agora é revendedor da ARCANJO MOD!",
               "Mande /revenda aqui no bot para comprar mais keys.",
               resellers.WARNING]
     send_telegram_message(order["telegram_id"], "\n".join(lines))
