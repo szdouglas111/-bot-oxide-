@@ -143,12 +143,34 @@ def _plan_detail(bucket):
                      for d in (1, 7, 30) if bucket[d])
 
 
-def summary_text(referrals_data, orders, plans, names=None, now=None):
-    """Texto do /divulgadores. `names`: {id_str: 'Nome @usuario'}.
+def known_divulgadores(referrals_data, orders):
+    """IDs de todo mundo que já é divulgador, mesmo sem venda.
 
-    Mesmo padrão do /resumo novo: o valor a pagar em destaque na
-    primeira linha, um bloco curto por divulgador, sem código
-    interno e sem zero à toa.
+    Entra quem pegou o link no /indicacao (nome guardado), quem
+    já escolheu desconto/dinheiro, quem já trouxe venda contada
+    e quem teve o link usado por alguém (referred_by).
+    """
+    ids = set()
+    for key in ("names", "reward_mode"):
+        ids.update(str(k) for k in (referrals_data.get(key) or {}))
+    ids.update(str(v) for v in
+               (referrals_data.get("referred_by") or {}).values() if v)
+    ids.update(str(s.get("referrer"))
+               for s in collect_sales(referrals_data, orders)
+               if s.get("referrer"))
+    return ids
+
+
+def summary_text(referrals_data, orders, plans, names=None, now=None):
+    """Painel dos divulgadores (só do dono): /divulgadores.
+
+    Topo: total a pagar na semana (só quem escolheu dinheiro).
+    Meio: ranking de quem mais trouxe cliente novo nos últimos
+    7 dias, com modo e quanto ganhou. Fim: quem ainda não
+    escolheu e quem não trouxe venda no período, pra o Douglas
+    saber quem cutucar. Venda contada aqui é só de cliente novo
+    (regra 2026-12-29; venda antiga, de antes da regra, pode ter
+    sido de cliente que já comprava).
     """
     names = names or {}
     now = now or datetime.now(timezone.utc)
@@ -162,72 +184,97 @@ def summary_text(referrals_data, orders, plans, names=None, now=None):
 
     since_br = since.astimezone(BR_TZ).strftime("%d/%m")
     now_br = now.astimezone(BR_TZ).strftime("%d/%m")
-    # Escolha de cada divulgador no /indicacao: só quem escolheu
-    # dinheiro entra no valor a pagar. Desconto ganha automático
-    # no bot; quem não escolheu fica separado até escolher.
     modes = referrals_data.get("reward_mode") or {}
+    credits = referrals_data.get("credits") or {}
 
     def mode_of(referrer):
         mode = modes.get(str(referrer))
         return mode if mode in ("desconto", "dinheiro") else None
 
+    def who(referrer):
+        return names.get(str(referrer)) or f"ID {referrer}"
+
+    def mode_label(referrer):
+        mode = mode_of(referrer)
+        if mode == "dinheiro":
+            return "💰 dinheiro"
+        if mode == "desconto":
+            return "🎁 desconto"
+        return "⚠️ ainda não escolheu"
+
     total_week = sum(b["commission"] for r, b in week_per.items()
                      if mode_of(r) == "dinheiro")
     other_week = sum(b["other"] for b in week_per.values())
+    everyone = known_divulgadores(referrals_data, orders)
 
     lines = [
-        f"💰 COMISSÃO DA SEMANA: {_brl(total_week)}",
-        f"📣 Divulgadores — últimos 7 dias ({since_br} a {now_br})",
+        f"💰 COMISSÃO DA SEMANA A PAGAR: {_brl(total_week)}",
+        f"📣 Painel dos divulgadores — últimos 7 dias "
+        f"({since_br} a {now_br})",
+        "Só conta cliente novo, que nunca comprou na loja.",
         "Comissão: key de 1 dia = R$ 2,50 · 7 dias = R$ 8,00 · "
         "30 dias = R$ 12,00",
         "———",
     ]
-    if not week_per:
-        lines.append("Ninguém trouxe venda paga nesta semana.")
-        lines.append(
-            "A venda só conta quando o cliente entra pelo link "
-            "pessoal do divulgador (o link que ele pega no "
-            "/indicacao) e paga.")
-    else:
-        ranked = sorted(week_per.items(),
-                        key=lambda kv: (-kv[1]["commission"],
-                                        -kv[1]["total"]))
-        money = [(r, b) for r, b in ranked if mode_of(r) == "dinheiro"]
-        others = [(r, b) for r, b in ranked if mode_of(r) != "dinheiro"]
-        if money:
-            lines.append("💰 ESCOLHERAM DINHEIRO (pagar):")
-            for i, (referrer, b) in enumerate(money):
-                if i:
-                    lines.append("")
-                who = names.get(referrer) or f"ID {referrer}"
-                lines.append(f"👤 {who} — 💰 dinheiro")
-                lines.append(f"💵 A receber: {_brl(b['commission'])}")
-                paid = b[1] + b[7] + b[30]
-                if paid:
-                    venda = "venda paga" if paid == 1 else "vendas pagas"
-                    lines.append(
-                        f"   Trouxe {paid} {venda}: {_plan_detail(b)}")
-                else:
-                    lines.append(
-                        "   Nenhuma venda que dá comissão nesta semana")
-        else:
-            lines.append("Ninguém que escolheu dinheiro trouxe "
-                         "venda paga nesta semana.")
-        if others:
-            lines.append("")
-            lines.append("🎁 DESCONTO / AINDA NÃO ESCOLHEU "
-                         "(não pagar — desconto é automático):")
-            for referrer, b in others:
-                who = names.get(referrer) or f"ID {referrer}"
-                label = ("🎁 desconto" if mode_of(referrer) == "desconto"
-                         else "⚠️ ainda não escolheu")
-                paid = b[1] + b[7] + b[30]
-                venda = "venda paga" if paid == 1 else "vendas pagas"
-                detail = f": {_plan_detail(b)}" if paid else ""
+
+    ranked = sorted(
+        ((r, b) for r, b in week_per.items() if b["total"] > 0),
+        key=lambda kv: (-kv[1]["total"], -kv[1]["commission"],
+                        who(kv[0]).lower()))
+    if ranked:
+        lines.append("🏆 RANKING DA SEMANA (quem mais trouxe "
+                     "cliente novo):")
+        medals = {1: "🥇", 2: "🥈", 3: "🥉"}
+        for i, (referrer, b) in enumerate(ranked, start=1):
+            if i > 1:
+                lines.append("")
+            lines.append(f"{medals.get(i, '🏅')} {i}º {who(referrer)}"
+                         f" — {mode_label(referrer)}")
+            cliente = "cliente novo" if b["total"] == 1 \
+                else "clientes novos"
+            detail = _plan_detail(b)
+            lines.append(f"   Trouxe {b['total']} {cliente}"
+                         + (f": {detail}" if detail else ""))
+            if mode_of(referrer) == "dinheiro":
+                lines.append(f"   💵 A receber: "
+                             f"{_brl(b['commission'])}")
+            elif mode_of(referrer) == "desconto":
+                available = int(credits.get(str(referrer), 0))
                 lines.append(
-                    f"👤 {who} — {label} · trouxe {paid} {venda}{detail}")
-        lines.append("———")
-        lines.append(f"💰 Total da semana a pagar: {_brl(total_week)}")
+                    f"   🎁 Descontos de R$ 10 disponíveis: "
+                    f"{available} (entra automático na compra dele)")
+            else:
+                lines.append(
+                    "   ⚠️ Sem escolha ainda: não entra no valor "
+                    "a pagar até ele tocar em dinheiro no "
+                    "/indicacao")
+    else:
+        lines.append("Ninguém trouxe cliente novo nesta semana.")
+        lines.append(
+            "A venda só conta quando um cliente novo entra pelo "
+            "link pessoal do divulgador (o link que ele pega no "
+            "/indicacao) e paga.")
+
+    lines.append("———")
+    lines.append(f"💰 Total da semana a pagar: {_brl(total_week)}")
+
+    unchosen = sorted((r for r in everyone if mode_of(r) is None),
+                      key=lambda r: who(r).lower())
+    if unchosen:
+        lines.append("")
+        lines.append("⚠️ AINDA NÃO ESCOLHERAM desconto ou dinheiro:")
+        for referrer in unchosen:
+            lines.append(f"👤 {who(referrer)}")
+
+    zero = sorted((r for r in everyone
+                   if week_per.get(r, {}).get("total", 0) == 0),
+                  key=lambda r: who(r).lower())
+    if zero:
+        lines.append("")
+        lines.append("😴 SEM VENDA nos últimos 7 dias:")
+        for referrer in zero:
+            lines.append(f"👤 {who(referrer)} — "
+                         f"{mode_label(referrer)}")
 
     if all_per:
         total_all = sum(b["commission"] for r, b in all_per.items()
