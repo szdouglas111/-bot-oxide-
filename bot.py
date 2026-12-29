@@ -607,14 +607,34 @@ async def indicacao_cmd(update: Update,
                                   update.effective_user.last_name,
                                   update.effective_user.username))
     total = referrals.count_for(user_id)
+    mode = referrals.reward_mode_for(user_id)
+    if mode == "desconto":
+        choice = "✅ Sua escolha atual: 🎁 DESCONTO"
+    elif mode == "dinheiro":
+        choice = "✅ Sua escolha atual: 💰 COMISSÃO EM DINHEIRO"
+    else:
+        choice = "⚠️ Você ainda não escolheu. Toque numa opção abaixo:"
     await update.message.reply_text(
         "🎁 Seu link de indicação:\n"
         f"https://t.me/oultimooxide_bot?start=ref_{user_id}\n\n"
         f"Indicações que já compraram: {total}\n"
-        f"Descontos de R$ 10 disponíveis: {referrals.credits_for(user_id)}\n"
-        "A cada 2 indicações que comprarem, você ganha R$ 10 de "
-        "desconto na key de 7, 15 ou 30 dias, aplicado "
-        "automaticamente na compra.")
+        f"Descontos de R$ 10 disponíveis: {referrals.credits_for(user_id)}\n\n"
+        "Como você quer ganhar divulgando a loja? Escolha uma opção:\n\n"
+        "🎁 DESCONTO: a cada 2 indicações que comprarem pelo seu "
+        "link, você ganha R$ 10 de desconto na key de 7, 15 ou 30 "
+        "dias, aplicado automaticamente na compra.\n\n"
+        "💰 DINHEIRO: comissão toda semana pelas vendas do seu "
+        "link — key de 1 dia = R$ 2,50 · 7 dias = R$ 8,00 · "
+        "30 dias = R$ 12,00. Quem escolhe dinheiro não ganha o "
+        "desconto automático.\n\n"
+        f"{choice}\n"
+        "Pode trocar depois, é só tocar no outro botão.",
+        reply_markup=InlineKeyboardMarkup([
+            [InlineKeyboardButton("🎁 Quero desconto",
+                                  callback_data="reward:desconto")],
+            [InlineKeyboardButton("💰 Quero comissão em dinheiro",
+                                  callback_data="reward:dinheiro")],
+        ]))
 
 
 def reseller_keyboard() -> InlineKeyboardMarkup:
@@ -1053,6 +1073,34 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
     user = query.from_user
 
     if await _app_callback(update, context):
+        return
+    if (query.data or "").startswith("reward:"):
+        mode = query.data.split(":", 1)[1]
+        if query.message.chat.type != "private":
+            await query.message.reply_text(
+                "Escolha no privado do bot: @oultimooxide_bot")
+            return
+        if referrals.set_reward_mode(user.id, mode):
+            referrals.remember_name(
+                user.id,
+                divulgadores.display_name(user.first_name,
+                                          user.last_name,
+                                          user.username))
+            if mode == "desconto":
+                await query.message.reply_text(
+                    "✅ Pronto! Você escolheu 🎁 DESCONTO.\n"
+                    "A cada 2 indicações que comprarem pelo seu link, "
+                    "você ganha R$ 10 de desconto na key de 7, 15 ou "
+                    "30 dias, aplicado automaticamente na compra. "
+                    "É só divulgar seu link do /indicacao!")
+            else:
+                await query.message.reply_text(
+                    "✅ Pronto! Você escolheu 💰 COMISSÃO EM DINHEIRO.\n"
+                    "Você ganha toda semana pelas vendas do seu link: "
+                    "key de 1 dia = R$ 2,50 · 7 dias = R$ 8,00 · "
+                    "30 dias = R$ 12,00. O desconto automático não "
+                    "vale pra quem escolheu dinheiro. É só divulgar "
+                    "seu link do /indicacao!")
         return
     if query.data == "support":
         await query.message.reply_text(
