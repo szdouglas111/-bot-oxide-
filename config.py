@@ -1,4 +1,4 @@
-"""Configuração do bot O ÚLTIMO OXIDE.
+"""Configuração do bot ARCANJO MOD.
 
 Nenhum token ou segredo fica neste arquivo.
 Tudo vem de variáveis de ambiente (ver .env.example).
