@@ -43,6 +43,20 @@ def load_all() -> dict:
         return _load()
 
 
+def remember_name(user_id: int, label: str) -> None:
+    """Guarda o nome/@usuario de quem divulga, pro dono saber
+    quem é quem no /divulgadores. Só grava se mudou."""
+    label = (label or "").strip()
+    if not label:
+        return
+    with _lock:
+        data = _load()
+        names = data.setdefault("names", {})
+        if names.get(str(user_id)) != label:
+            names[str(user_id)] = label
+            _save(data)
+
+
 def count_purchase(order_id: str, buyer_id: int, plan_id: str = None):
     """Conta a compra para quem indicou. Retorna (referrer_id, total) ou None.
 
