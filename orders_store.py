@@ -84,3 +84,24 @@ def list_orders_for_user(telegram_id: int) -> list[dict]:
     with _lock:
         return [o for o in _load().values()
                 if o.get("telegram_id") == telegram_id]
+
+
+# Status de pedido que já foi PAGO (out_of_stock = pagou, mas a
+# entrega ficou pendente/manual — já é cliente que comprou).
+PAID_STATUSES = ("paid", "delivered", "out_of_stock")
+
+
+def has_paid_purchase(telegram_id: int,
+                      exclude_order_id: str = None) -> bool:
+    """True se o cliente já pagou algum pedido antes.
+
+    exclude_order_id tira o pedido atual da conta, pra primeira
+    compra dele não fazer ele virar "cliente antigo" nela mesma.
+    Pedido só gerado e não pago (pending) não conta como compra.
+    """
+    with _lock:
+        return any(
+            o.get("telegram_id") == telegram_id
+            and o.get("status") in PAID_STATUSES
+            and o.get("order_id") != exclude_order_id
+            for o in _load().values())
