@@ -1,4 +1,4 @@
-# Bot de vendas — O ÚLTIMO OXIDE (@oultimooxide_bot)
+# Bot de vendas — ARCANJO MOD (@oultimooxide_bot)
 
 Bot do Telegram para vender keys do Oxide: Survival Island (celular)
 com atendimento automático: o cliente escolhe o plano, paga via Pix
@@ -47,11 +47,11 @@ isso no menu; o controle das indicações ainda não é automático
 
 ## 1. Token do bot no Telegram (BotFather)
 
-O bot já existe: **O ÚLTIMO OXIDE — @oultimooxide_bot**, criado no
+O bot já existe: **ARCANJO MOD — @oultimooxide_bot**, criado no
 BotFather. Para ligar a IA/código a ele, é preciso o token:
 
 1. No Telegram, abra o **@BotFather**.
-2. Envie `/mybots`, escolha **O ÚLTIMO OXIDE**.
+2. Envie `/mybots`, escolha **ARCANJO MOD**.
 3. Toque em **API Token** e copie o token (um código comprido).
 4. Se o token tiver vazado ou você não o encontrar, use
    **Revoke current token** no BotFather para gerar um novo.
