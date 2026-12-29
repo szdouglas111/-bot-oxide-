@@ -84,19 +84,29 @@ def reward_mode_for(user_id: int):
     return mode if mode in REWARD_MODES else None
 
 
-def count_purchase(order_id: str, buyer_id: int, plan_id: str = None):
+def count_purchase(order_id: str, buyer_id: int, plan_id: str = None,
+                   is_new_customer: bool = True):
     """Conta a compra para quem indicou. Retorna (referrer_id, total) ou None.
 
     Além da contagem do desconto, grava a venda em data["sales"]
     (plano + data) pro resumo de comissão dos divulgadores
     (/divulgadores). A regra do desconto não muda.
+
+    Regra do Douglas (2026-12-29): só conta cliente NOVO, que
+    nunca comprou na loja. Se o comprador já tinha compra paga
+    antes desta (is_new_customer=False, checado no webhook contra
+    orders.json excluindo o pedido atual), a compra não conta:
+    sem contagem, sem crédito de desconto e sem venda no resumo
+    de comissão. A primeira compra conta; a segunda, não.
     """
+    if not is_new_customer:
+        return None
     with _lock:
         data = _load()
         if order_id in data["counted_orders"]:
             return None
         referrer = data["referred_by"].get(str(buyer_id))
-        if not referrer:
+        if not referrer or int(referrer) == int(buyer_id):
             return None
         data["counted_orders"].append(order_id)
         from datetime import datetime, timezone
