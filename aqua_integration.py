@@ -1,4 +1,4 @@
-"""Integracao Aqua API <-> bot O ULTIMO OXIDE (aprovado 2026-12-25).
+"""Integracao Aqua API <-> bot ARCANJO MOD (aprovado 2026-12-25).
 
 Espelha o padrao do MultiPanel ja vivo:
 - webhook.py deliver_key: SO depois do Pix aprovado e SO se o
