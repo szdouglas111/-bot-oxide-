@@ -2173,9 +2173,9 @@ async def divulgadores_cmd(update: Update,
     # nenhum dos dois, o resumo mostra só o ID.
     names = {str(k): v for k, v in (data.get("names") or {}).items()
              if v}
-    referrer_ids = {str(s.get("referrer"))
-                    for s in divulgadores.collect_sales(data, orders)
-                    if s.get("referrer")}
+    # Todo divulgador conhecido, mesmo sem venda na semana, pra
+    # o painel mostrar nome de quem não escolheu / não vendeu.
+    referrer_ids = divulgadores.known_divulgadores(data, orders)
     for referrer_id in referrer_ids:
         try:
             chat = await context.bot.get_chat(int(referrer_id))
