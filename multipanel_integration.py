@@ -1,4 +1,4 @@
-"""Integracao MultiPanel <-> bot O ULTIMO OXIDE (etapa 2, 2026-12-25).
+"""Integracao MultiPanel <-> bot ARCANJO MOD (etapa 2, 2026-12-25).
 
 Onde entra no codigo vivo (repo szdouglas111/-bot-oxide-):
 - webhook.py deliver_key(order): DEPOIS do estoque manual do Douglas
