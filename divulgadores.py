@@ -162,7 +162,17 @@ def summary_text(referrals_data, orders, plans, names=None, now=None):
 
     since_br = since.astimezone(BR_TZ).strftime("%d/%m")
     now_br = now.astimezone(BR_TZ).strftime("%d/%m")
-    total_week = sum(b["commission"] for b in week_per.values())
+    # Escolha de cada divulgador no /indicacao: só quem escolheu
+    # dinheiro entra no valor a pagar. Desconto ganha automático
+    # no bot; quem não escolheu fica separado até escolher.
+    modes = referrals_data.get("reward_mode") or {}
+
+    def mode_of(referrer):
+        mode = modes.get(str(referrer))
+        return mode if mode in ("desconto", "dinheiro") else None
+
+    total_week = sum(b["commission"] for r, b in week_per.items()
+                     if mode_of(r) == "dinheiro")
     other_week = sum(b["other"] for b in week_per.values())
 
     lines = [
@@ -182,29 +192,51 @@ def summary_text(referrals_data, orders, plans, names=None, now=None):
         ranked = sorted(week_per.items(),
                         key=lambda kv: (-kv[1]["commission"],
                                         -kv[1]["total"]))
-        for i, (referrer, b) in enumerate(ranked):
-            if i:
-                lines.append("")
-            who = names.get(referrer) or f"ID {referrer}"
-            lines.append(f"👤 {who}")
-            lines.append(f"💵 A receber: {_brl(b['commission'])}")
-            paid = b[1] + b[7] + b[30]
-            if paid:
+        money = [(r, b) for r, b in ranked if mode_of(r) == "dinheiro"]
+        others = [(r, b) for r, b in ranked if mode_of(r) != "dinheiro"]
+        if money:
+            lines.append("💰 ESCOLHERAM DINHEIRO (pagar):")
+            for i, (referrer, b) in enumerate(money):
+                if i:
+                    lines.append("")
+                who = names.get(referrer) or f"ID {referrer}"
+                lines.append(f"👤 {who} — 💰 dinheiro")
+                lines.append(f"💵 A receber: {_brl(b['commission'])}")
+                paid = b[1] + b[7] + b[30]
+                if paid:
+                    venda = "venda paga" if paid == 1 else "vendas pagas"
+                    lines.append(
+                        f"   Trouxe {paid} {venda}: {_plan_detail(b)}")
+                else:
+                    lines.append(
+                        "   Nenhuma venda que dá comissão nesta semana")
+        else:
+            lines.append("Ninguém que escolheu dinheiro trouxe "
+                         "venda paga nesta semana.")
+        if others:
+            lines.append("")
+            lines.append("🎁 DESCONTO / AINDA NÃO ESCOLHEU "
+                         "(não pagar — desconto é automático):")
+            for referrer, b in others:
+                who = names.get(referrer) or f"ID {referrer}"
+                label = ("🎁 desconto" if mode_of(referrer) == "desconto"
+                         else "⚠️ ainda não escolheu")
+                paid = b[1] + b[7] + b[30]
                 venda = "venda paga" if paid == 1 else "vendas pagas"
+                detail = f": {_plan_detail(b)}" if paid else ""
                 lines.append(
-                    f"   Trouxe {paid} {venda}: {_plan_detail(b)}")
-            else:
-                lines.append(
-                    "   Nenhuma venda que dá comissão nesta semana")
+                    f"👤 {who} — {label} · trouxe {paid} {venda}{detail}")
         lines.append("———")
-        lines.append(f"💰 Total da semana: {_brl(total_week)}")
+        lines.append(f"💰 Total da semana a pagar: {_brl(total_week)}")
 
     if all_per:
-        total_all = sum(b["commission"] for b in all_per.values())
+        total_all = sum(b["commission"] for r, b in all_per.items()
+                        if mode_of(r) == "dinheiro")
         total_sales = sum(b["total"] for b in all_per.values())
         lines.append("")
         lines.append(
-            f"📚 Desde o começo: {_brl(total_all)} de comissão "
+            f"📚 Desde o começo (só quem é dinheiro): "
+            f"{_brl(total_all)} de comissão "
             f"({total_sales} vendas pagas trazidas pelos "
             "divulgadores)")
     if other_week:
