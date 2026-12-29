@@ -57,6 +57,33 @@ def remember_name(user_id: int, label: str) -> None:
             _save(data)
 
 
+REWARD_MODES = ("desconto", "dinheiro")
+
+
+def set_reward_mode(user_id: int, mode: str) -> bool:
+    """Guarda a escolha do divulgador: desconto ou dinheiro.
+
+    Quem escolhe dinheiro não ganha novo crédito de desconto
+    (count_purchase); quem escolhe desconto (ou nunca escolheu)
+    segue com o desconto automático de sempre.
+    """
+    if mode not in REWARD_MODES:
+        return False
+    with _lock:
+        data = _load()
+        modes = data.setdefault("reward_mode", {})
+        modes[str(user_id)] = mode
+        _save(data)
+        return True
+
+
+def reward_mode_for(user_id: int):
+    """'desconto', 'dinheiro' ou None (ainda não escolheu)."""
+    with _lock:
+        mode = (_load().get("reward_mode") or {}).get(str(user_id))
+    return mode if mode in REWARD_MODES else None
+
+
 def count_purchase(order_id: str, buyer_id: int, plan_id: str = None):
     """Conta a compra para quem indicou. Retorna (referrer_id, total) ou None.
 
@@ -82,7 +109,11 @@ def count_purchase(order_id: str, buyer_id: int, plan_id: str = None):
         })
         total = int(data["counts"].get(str(referrer), 0)) + 1
         data["counts"][str(referrer)] = total
-        if total % 2 == 0:
+        # Quem escolheu comissão em dinheiro não ganha crédito de
+        # desconto novo (a venda acima continua registrada pro
+        # resumo). Crédito já ganho antes fica guardado e utilizável.
+        mode = (data.get("reward_mode") or {}).get(str(referrer))
+        if total % 2 == 0 and mode != "dinheiro":
             credits = data.setdefault("credits", {})
             credits[str(referrer)] = int(credits.get(str(referrer), 0)) + 1
         _save(data)
