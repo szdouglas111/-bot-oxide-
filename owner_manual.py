@@ -35,7 +35,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 📚 Ver ensinamentos: /ensinamentos · tirar: /desensinar NUMERO
 🤝 Revendedor: /solicitacoes · /revendedores · /revendedor_add ID · /revendedor_remove ID
 📊 Vendas 24h: /resumo · testar IA: /ia
-📣 Comissão dos divulgadores da semana (nome de quem trouxe venda e quanto cada um tem a receber): /divulgadores
+📣 Painel dos divulgadores, só pra ti (total a pagar na semana, ranking de quem mais trouxe cliente novo, quem ainda não escolheu desconto/dinheiro e quem não vendeu): /divulgadores
 📣 Postar no grupo: /postdiario · /tabelahoje · /anuncioiphone
 🎬 Trocar vídeo/arquivo de entrega: manda o arquivo novo aqui no privado
 
