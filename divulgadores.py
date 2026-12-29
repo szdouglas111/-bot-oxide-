@@ -123,8 +123,33 @@ def _tally(sales, plans):
     return per
 
 
+def display_name(first_name=None, last_name=None, username=None):
+    """Nome reconhecível do divulgador: 'Nome Sobrenome @usuario'.
+
+    Sem nome nem @usuario, volta '' e a tela mostra só o ID.
+    """
+    parts = [str(p).strip() for p in (first_name, last_name)
+             if p and str(p).strip()]
+    label = " ".join(parts)
+    if username and str(username).strip():
+        label = (label + f" @{str(username).strip().lstrip('@')}").strip()
+    return label
+
+
+def _plan_detail(bucket):
+    """'2 de 1 dia, 1 de 7 dias' — só plano acima de zero."""
+    labels = {1: "de 1 dia", 7: "de 7 dias", 30: "de 30 dias"}
+    return ", ".join(f"{bucket[d]} {labels[d]}"
+                     for d in (1, 7, 30) if bucket[d])
+
+
 def summary_text(referrals_data, orders, plans, names=None, now=None):
-    """Texto do /divulgadores. `names`: {id_str: 'Nome @usuario'}."""
+    """Texto do /divulgadores. `names`: {id_str: 'Nome @usuario'}.
+
+    Mesmo padrão do /resumo novo: o valor a pagar em destaque na
+    primeira linha, um bloco curto por divulgador, sem código
+    interno e sem zero à toa.
+    """
     names = names or {}
     now = now or datetime.now(timezone.utc)
     since = now - timedelta(days=7)
@@ -137,51 +162,63 @@ def summary_text(referrals_data, orders, plans, names=None, now=None):
 
     since_br = since.astimezone(BR_TZ).strftime("%d/%m")
     now_br = now.astimezone(BR_TZ).strftime("%d/%m")
+    total_week = sum(b["commission"] for b in week_per.values())
+    other_week = sum(b["other"] for b in week_per.values())
+
     lines = [
-        "📣 DIVULGADORES — COMISSÃO DA SEMANA",
-        f"Período: últimos 7 dias ({since_br} a {now_br})",
-        "Comissão: 1 dia R$ 2,50 · 7 dias R$ 8,00 · 30 dias R$ 12,00",
-        "Só conta venda paga de cliente que entrou pelo link "
-        "pessoal do /indicacao do divulgador.",
+        f"💰 COMISSÃO DA SEMANA: {_brl(total_week)}",
+        f"📣 Divulgadores — últimos 7 dias ({since_br} a {now_br})",
+        "Comissão: key de 1 dia = R$ 2,50 · 7 dias = R$ 8,00 · "
+        "30 dias = R$ 12,00",
         "———",
     ]
     if not week_per:
-        lines.append("Nenhuma venda indicada paga nos últimos 7 dias.")
+        lines.append("Ninguém trouxe venda paga nesta semana.")
+        lines.append(
+            "A venda só conta quando o cliente entra pelo link "
+            "pessoal do divulgador (o link que ele pega no "
+            "/indicacao) e paga.")
     else:
-        total_week = 0.0
         ranked = sorted(week_per.items(),
                         key=lambda kv: (-kv[1]["commission"],
                                         -kv[1]["total"]))
-        for referrer, b in ranked:
-            total_week += b["commission"]
+        for i, (referrer, b) in enumerate(ranked):
+            if i:
+                lines.append("")
             who = names.get(referrer) or f"ID {referrer}"
-            lines.append(f"👤 {who} (ID {referrer})")
-            lines.append(
-                f"   Vendas pagas: {b['total']} "
-                f"(1d: {b[1]} · 7d: {b[7]} · 30d: {b[30]})")
-            if b["other"]:
+            lines.append(f"👤 {who}")
+            lines.append(f"💵 A receber: {_brl(b['commission'])}")
+            paid = b[1] + b[7] + b[30]
+            if paid:
+                venda = "venda paga" if paid == 1 else "vendas pagas"
                 lines.append(
-                    f"   Outras compras sem comissão combinada "
-                    f"(teste/15d/Gmail/certificado/conta): {b['other']}")
-            lines.append(f"   💵 Comissão a pagar: {_brl(b['commission'])}")
+                    f"   Trouxe {paid} {venda}: {_plan_detail(b)}")
+            else:
+                lines.append(
+                    "   Nenhuma venda que dá comissão nesta semana")
         lines.append("———")
-        lines.append(f"💰 TOTAL DA SEMANA: {_brl(total_week)}")
+        lines.append(f"💰 Total da semana: {_brl(total_week)}")
 
     if all_per:
         total_all = sum(b["commission"] for b in all_per.values())
         total_sales = sum(b["total"] for b in all_per.values())
         lines.append("")
         lines.append(
-            f"📚 Desde o começo: {total_sales} venda(s) indicada(s) "
-            f"paga(s), comissão acumulada {_brl(total_all)} "
-            f"({len(all_per)} divulgador(es)).")
+            f"📚 Desde o começo: {_brl(total_all)} de comissão "
+            f"({total_sales} vendas pagas trazidas pelos "
+            "divulgadores)")
+    if other_week:
+        compra = "compra" if other_week == 1 else "compras"
+        lines.append(
+            f"Sem comissão combinada: {other_week} {compra} "
+            "(teste, 15 dias, Gmail, certificado ou conta) — "
+            "não entra no valor acima.")
     if undated:
         lines.append(
-            f"⚠️ {len(undated)} venda(s) antiga(s) sem data no "
-            "registro entraram só no total desde o começo, não na "
-            "semana.")
+            f"⚠️ {len(undated)} venda(s) antiga(s) sem data "
+            "entraram só no acumulado, não nesta semana.")
     lines.append("")
     lines.append(
-        "Pra não pagar duas vezes a mesma venda, paga sempre no "
-        "mesmo dia da semana e confere por este resumo.")
+        "📌 Paga sempre no mesmo dia da semana, pra não pagar "
+        "a mesma venda duas vezes.")
     return "\n".join(lines)
