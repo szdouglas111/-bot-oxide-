@@ -1,4 +1,4 @@
-"""Post diário no grupo do Telegram (tópico geral) do O ÚLTIMO OXIDE.
+"""Post diário no grupo do Telegram (tópico geral) da ARCANJO MOD.
 
 Todo dia a partir das 10:00 (America/Sao_Paulo, UTC-3 como no resto do
 bot) posta uma mensagem curta de vendas, sorteando entre as 3 mensagens exatas que o Douglas
@@ -79,9 +79,9 @@ def group_chat_id() -> int | None:
 
 
 MESSAGES = [
-    '🔥🚀 COMECE O WIPE DO JEITO CERTO! 🚀🔥\n\n🔑 Garanta já sua KEY MENSAL e venha conhecer o MOD do Último Oxide Cheats! 💥 Prepare-se para o próximo wipe e confira nossos planos!\n\n⚡ Não deixe para última hora! 📩 Chama no privado, adquira sua Key e saiba mais!\n\n💣 Último Oxide Cheats — sua próxima experiência começa aqui!',
+    '🔥🚀 COMECE O WIPE DO JEITO CERTO! 🚀🔥\n\n🔑 Garanta já sua KEY MENSAL e venha conhecer os MODS da ARCANJO MOD! 💥 Prepare-se para o próximo wipe e confira nossos planos!\n\n⚡ Não deixe para última hora! 📩 Chama no privado, adquira sua Key e saiba mais!\n\n💣 ARCANJO MOD — sua próxima experiência começa aqui!',
     '🔥 AQUA MENU — OXIDE 🔥\n\n⚡ LISTA COMPLETA DE RECURSOS\n\n👁️ 1. VISUAIS (ESP)\n\n- 🦴 Esqueleto 3D\n- 🎨 Cor ao ficar visível\n- 👤 Nomes dos jogadores\n- 📍 Linhas (Tracer)\n- 🔫 Arma na mão (ícone)\n- 😴 Mostrar jogadores dormindo\n- 🚫 Ignorar aliados\n\n🤖 2. BOTS E ANIMAIS\n\n- 🤖 ESP Bots e Cientistas\n- 🐺 ESP Animais Selvagens\n\n📡 3. ALERTAS E RADAR\n\n- 🎯 Alerta de Mira Inimiga\n- 🗺️ Mini-Radar (Mapa 2D)\n\n🎒 4. ITENS E RECURSOS\n\n- 💣 ESP C4 e Bazooka (7 cores)\n- 🛡️ ESP Armadura e Mochila (5 itens)\n- 💀 Cadáver Inimigo (Caveira)\n- 🌿 Cânhamo\n- 🍄 Cogumelo\n- 🍒 Cereja (Baga)\n- 🎃 Abóbora\n- 🎒 Itens Caídos (Mochila)\n- 🔑 Cartão-chave e Piñata\n\n🎯 5. MIRA (AIM)\n\n- 🎯 Aim por memória\n- 🔮 Bala Mágica (Magic Bullet)\n- 🔫 Tiro Automático\n- ⏱️ Stop Time\n\n⚙️ Prioridade de Alvo\n\n- 🎯 Aim no Inimigo Mais Próximo\n- 👁️ Aim Só em Alvos Visíveis\n- ⚔️ Priorizar Inimigo que Mira em Você\n- 🎯 Zona de Tiro Automático (FOV do Magic)\n\n⏱️ Stop Time\n\n- Ativar Stop Time\n- Alcance do Auto Stop Time\n- Alcance de Aim do Stop Time\n- 👊 Magic Melee (Golpe Silencioso na Cabeça)\n- 📏 Alcance Extra\n\n🎯 Balística\n\n- 🚀 Antecipação (Alvo + Movimento Próprio)\n- 📉 Compensação de Queda\n\n🌾 6. AUTO FARM\n\n🪨 Coleta Automática de Recursos\n\n- Enxofre\n- Metal\n- Pedra\n- Madeira\n\n🔄 Movimento e Respawn Automáticos\n\n- Respawn Automático\n- Movimento Automático até Minério / Árvore\n\n🔁 Loop de EXP\n\n- Suicídio com Machado Quebrado\n- Respawn\n\n🎮 CONTROLES\n\n- 🔫 ATIRAR ou ESPAÇO: atirar\n- 🎯 ADS ou Z: mirar\n- 🔄 R: recarregar\n- 🎵 M: música\n\n🔥 AQUA MENU — RECURSOS E CONFIGURAÇÕES PARA OXIDE',
-    '🚨💎 𝐔́𝐋𝐓𝐈𝐌𝐎 𝐎𝐗𝐈𝐃𝐄 𝐂𝐇𝐄𝐀𝐓𝐒 💎🚨\n\n🔥 CONTA PARA OXIDE DISPONÍVEIS! 🔥\n\n🎮 Vários níveis disponíveis!\n💰 Preços acessíveis!\n⚡ Compra rápida e atendimento no privado!\n\n👀 Tá procurando uma conta? Aqui pode estar a sua!\n\n📩 CHAMA NO WHATSAPP E GARANTE A SUA!\n\n💎🔥 Não perde tempo, aproveita!\n\n✨ 𝐔́𝐋𝐓𝐈𝐌𝐎 𝐎𝐗𝐈𝐃𝐄 𝐂𝐇𝐄𝐀𝐓𝐒 ✨',
+    '🚨💎 𝐀𝐑𝐂𝐀𝐍𝐉𝐎 𝐌𝐎𝐃 💎🚨\n\n🔥 CONTA PARA OXIDE DISPONÍVEIS! 🔥\n\n🎮 Vários níveis disponíveis!\n💰 Preços acessíveis!\n⚡ Compra rápida e atendimento no privado!\n\n👀 Tá procurando uma conta? Aqui pode estar a sua!\n\n📩 CHAMA NO WHATSAPP E GARANTE A SUA!\n\n💎🔥 Não perde tempo, aproveita!\n\n✨ 𝐀𝐑𝐂𝐀𝐍𝐉𝐎 𝐌𝐎𝐃 ✨',
 ]
 
 
@@ -151,7 +151,7 @@ def table_for(day) -> tuple[str, str, str]:
 
 
 def table_caption(label: str) -> str:
-    return (f"🍎 {label} iOS — O ÚLTIMO OXIDE CHEATS\n"
+    return (f"🍎 {label} iOS — ARCANJO MOD\n"
             "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
             "🔐 Certificado GBOX/ESIGN: R$ 29,90\n"
             f"Comprar: {BOT_LINK}")
@@ -232,7 +232,7 @@ async def maybe_post(bot) -> None:
 
 ANNOUNCEMENTS = {
     "iphone": (
-        "🍎🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🍎\n\n"
+        "🍎🔥 NOVIDADE NA ARCANJO MOD 🔥🍎\n\n"
         "Agora temos MOD PARA iPHONE! 📱💀\n\n"
         "ATHENA OXIDE iOS\n"
         "✅ 1 dia — R$ 14,90\n"
@@ -245,7 +245,7 @@ ANNOUNCEMENTS = {
         "Grupo oficial: https://t.me/outimooxidechets"
     ),
     "cry4me": (
-        "🤖🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🤖\n\n"
+        "🤖🔥 NOVIDADE NA ARCANJO MOD 🔥🤖\n\n"
         "Agora temos CRY4ME OXIDE para ANDROID! 📱💀\n\n"
         "CRY4ME OXIDE ANDROID\n"
         "✅ 1 dia — R$ 25\n"
@@ -257,7 +257,7 @@ ANNOUNCEMENTS = {
         "Grupo oficial: https://t.me/outimooxidechets"
     ),
     "magic": (
-        "🪄🔥 NOVIDADE NA O ÚLTIMO OXIDE CHEATS 🔥🪄\n\n"
+        "🪄🔥 NOVIDADE NA ARCANJO MOD 🔥🪄\n\n"
         "Agora temos MAGIC OXIDE para ANDROID! 📱💀\n\n"
         "MAGIC OXIDE ANDROID\n"
         "✅ 1 dia — R$ 35\n"
