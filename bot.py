@@ -578,7 +578,10 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             referrer_id = int(context.args[0][4:])
         except ValueError:
             referrer_id = None
-        if referrer_id and not orders_store.list_orders_for_user(
+        # Só cliente novo conta pro divulgador: quem já comprou na
+        # loja não é registrado como indicação. Pedido gerado e
+        # não pago não bloqueia (ainda é cliente novo).
+        if referrer_id and not orders_store.has_paid_purchase(
                 update.effective_user.id):
             referrals.register(update.effective_user.id, referrer_id)
     if update.effective_chat.type != "private":
@@ -627,6 +630,9 @@ async def indicacao_cmd(update: Update,
         "link — key de 1 dia = R$ 2,50 · 7 dias = R$ 8,00 · "
         "30 dias = R$ 12,00. Quem escolhe dinheiro não ganha o "
         "desconto automático.\n\n"
+        "⚠️ Só conta cliente novo, que nunca comprou na loja. "
+        "Quem já comprou antes não conta, mesmo entrando pelo "
+        "seu link.\n\n"
         f"{choice}\n"
         "Pode trocar depois, é só tocar no outro botão.",
         reply_markup=InlineKeyboardMarkup([
