@@ -149,6 +149,9 @@ def android_keyboard() -> InlineKeyboardMarkup:
             "⚡ ETACHEAT OXIDE Android — em atualização",
             callback_data="og_mod:etacheat_oxide_android")],
         [InlineKeyboardButton(
+            "🌪️ VIENTO OXIDE Android — em atualização",
+            callback_data="og_mod:viento_oxide_android")],
+        [InlineKeyboardButton(
             "🎮 Outros jogos — Android",
             callback_data="og_menu:android",
             api_kwargs={"style": "success"})],
@@ -389,7 +392,7 @@ ANDROID_MENU_TEXT = (
     "🔑 AQUA Oxide — COM ROOT\n"
     "🤖 ATHENA Oxide — SEM ROOT\n"
     "🛡️ JARVIS Oxide Lite — 1 dia R$ 11,90\n"
-    "🔥 Cry4me / ✨ Magic / ⚡ Etacheat Oxide — em atualização\n"
+    "🔥 Cry4me / ✨ Magic / ⚡ Etacheat / 🌪️ Viento Oxide — em atualização\n"
     "🎮 Outros jogos Android (PUBG, Free Fire, COD e mais)\n\n"
     "Pagamento via Pix e entrega automática aqui no bot.\n"
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
