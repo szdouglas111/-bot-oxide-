@@ -159,6 +159,15 @@ OTHER_GAME_MODS = {
     "tracex_codm_ios": ("codm", "Tracex Call of Duty Mobile iOS", "ios",
         {1: ("tracexcodmios1", 16.90), 7: ("tracexcodmios7", 56.90),
          30: ("tracexcodmios30", 113.90)}),
+    # TRACEX OXIDE KERNEL iPhone (Douglas aprovou 2026-12-29 23:59;
+    # IDs/custos do /multipanel dele 23:53: #264 US$0.99 estoque 9,
+    # #265 US$4.95 estoque 5, #266 US$9.90 estoque 9). Status
+    # Undetected conferido 2026-12-29 21:22; guia de instalacao
+    # disponivel. Certificado GBOX/ESIGN vendido separado.
+    "tracex_kernel_oxide_ios": ("oxide", "Tracex Kernel Oxide iPhone", "ios",
+        {1: ("tracexkerneloxideios1", 11.90),
+         7: ("tracexkerneloxideios7", 54.90),
+         30: ("tracexkerneloxideios30", 99.90)}),
 }
 
 # CATALOGO COMPLETO (pedido do Douglas 2026-12-28): todos os mods da
@@ -213,6 +222,7 @@ MOD_DESCRIPTIONS.update({
  "tracex_deltaforce_ios": "Mod de Delta Force Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_counterflame_ios": "Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_codm_ios": "Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "tracex_kernel_oxide_ios": "Mod de Oxide para iPhone que roda por cima do jogo original (versão oficial que você já tem). Funções: aimbot, bullet track, ESP de inimigo, ESP de item, câmera livre e seção de idioma. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
 })
 # Liberados p/ venda mesmo em atualizacao (Douglas, 2026-12-29):
 # so os que TEM aplicativo/guia de instalacao disponivel. Cliente
