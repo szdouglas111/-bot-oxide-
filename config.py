@@ -214,7 +214,16 @@ MOD_DESCRIPTIONS.update({
  "tracex_counterflame_ios": "Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_codm_ios": "Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
 })
-UPDATING_MODS = set(CATALOG_MODS)
+# Liberados p/ venda mesmo em atualizacao (Douglas, 2026-12-29):
+# so os que TEM aplicativo/guia de instalacao disponivel. Cliente
+# compra e guarda a key; tempo conta da 1a ativacao no app.
+# Sem aplicativo/guia continua bloqueado (updating=True, sem Pix).
+RELEASED_UPDATING_MODS = {
+    "athena_rust_ios",        # Athena Rust Mobile iPhone
+    "drip_modapk_ff_android", # Drip Client Free Fire Android (ModApk)
+    "aimx_ballpool_android",  # Aim-X 8 Ball Pool Android
+}
+UPDATING_MODS = set(CATALOG_MODS) - RELEASED_UPDATING_MODS
 
 OTHER_GAME_PLAN_IDS = []
 for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
@@ -229,6 +238,7 @@ for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
             "platform": _platform,
             "mod": _mod_id,
             "updating": _mod_id in UPDATING_MODS,
+            "updating_released": _mod_id in RELEASED_UPDATING_MODS,
             "description": MOD_DESCRIPTIONS.get(_mod_id, ""),
         }
         OTHER_GAME_PLAN_IDS.append(_plan_id)
