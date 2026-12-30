@@ -92,6 +92,13 @@ DEFAULT_PRODUCT_MAP = {
     "obsidianpubgandroid7": 8,
     "tracexcounterflameios30": 197,
     "tracexcodmios7": 211, "tracexcodmios30": 212,
+    # Liberados em atualizacao c/ aplicativo/guia (Douglas 2026-12-29;
+    # IDs/custos dos prints de 25/12 na tabela privada). Gate de
+    # estoque/saldo protege: sem estoque/saldo nao gera Pix.
+    "athenarustios1": 257, "athenarustios7": 258, "athenarustios30": 259,
+    "dripffandroid1": 98, "dripffandroid7": 99, "dripffandroid30": 100,
+    "aimxballpoolandroid1": 51, "aimxballpoolandroid7": 52,
+    "aimxballpoolandroid30": 53,
 }
 
 
