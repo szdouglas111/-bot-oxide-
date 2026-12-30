@@ -105,6 +105,11 @@ DEFAULT_PRODUCT_MAP = {
     # Gate de estoque/saldo protege: saldo US$9.50 nao cobre o mes.
     "tracexkerneloxideios1": 264, "tracexkerneloxideios7": 265,
     "tracexkerneloxideios30": 266,
+    # Viento Oxide Android 1 dia (Douglas aprovou 2026-12-30; painel
+    # escreve VIETO #230, US$2.97, estoque 1 nos prints de 29/12
+    # 23:53). EM ATUALIZACAO e bloqueado no catalogo: o mapa fica
+    # pronto, mas nenhum Pix e gerado enquanto updating=True.
+    "vientoandroid1": 230,
 }
 
 
