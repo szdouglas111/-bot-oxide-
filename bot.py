@@ -2171,6 +2171,37 @@ async def welcome(update: Update,
             "❓ Dúvida? Pergunta aqui no grupo que a gente responde.")
 
 
+_last_leave_delete_alert = 0.0
+
+
+async def hide_left_member(update: Update,
+                           context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Apaga a mensagem de serviço "fulano saiu" (pedido do Douglas
+    2026-12-30): o grupo não mostra quem saiu. Só saída — entrada e
+    todo o resto ficam como estão."""
+    global _last_leave_delete_alert
+    msg = update.message
+    if not msg or not msg.left_chat_member:
+        return
+    try:
+        await msg.delete()
+    except Exception as exc:  # sem permissão de apagar etc.
+        log.warning("Não consegui apagar mensagem de saída do grupo "
+                    "%s: %s", msg.chat_id, exc)
+        now = time.time()
+        if ADMIN_TELEGRAM_ID and now - _last_leave_delete_alert > 3600:
+            _last_leave_delete_alert = now
+            try:
+                await context.bot.send_message(
+                    chat_id=int(ADMIN_TELEGRAM_ID),
+                    text=("⚠️ Não consegui apagar a mensagem de quem "
+                          "saiu do grupo. Confere se o bot continua "
+                          "administrador com permissão de apagar "
+                          f"mensagens. Motivo: {exc}"))
+            except Exception:
+                pass
+
+
 def sales_summary_text() -> str:
     since = datetime.now(timezone.utc) - timedelta(hours=24)
     sold, total = 0, 0.0
@@ -3114,6 +3145,8 @@ def main() -> None:
     app.add_handler(CommandHandler("solicitacoes", solicitacoes_cmd))
     app.add_handler(MessageHandler(
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
+    app.add_handler(MessageHandler(
+        filters.StatusUpdate.LEFT_CHAT_MEMBER, hide_left_member))
     app.add_handler(MessageHandler(
         (filters.TEXT | filters.CAPTION | filters.PHOTO | filters.VIDEO)
         & ~filters.COMMAND
