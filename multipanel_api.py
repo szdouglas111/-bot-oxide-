@@ -99,6 +99,12 @@ DEFAULT_PRODUCT_MAP = {
     "dripffandroid1": 98, "dripffandroid7": 99, "dripffandroid30": 100,
     "aimxballpoolandroid1": 51, "aimxballpoolandroid7": 52,
     "aimxballpoolandroid30": 53,
+    # Tracex Oxide Kernel iOS (Douglas aprovou 2026-12-29 23:59;
+    # IDs/custos/estoque do /multipanel dele 23:53: #264 US$0.99
+    # estoque 9, #265 US$4.95 estoque 5, #266 US$9.90 estoque 9).
+    # Gate de estoque/saldo protege: saldo US$9.50 nao cobre o mes.
+    "tracexkerneloxideios1": 264, "tracexkerneloxideios7": 265,
+    "tracexkerneloxideios30": 266,
 }
 
 
