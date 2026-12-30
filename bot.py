@@ -344,12 +344,22 @@ def other_game_mod_text(mod_id: str) -> str:
     if desc:
         lines += [desc, ""]
     lines += [prices, ""]
+    released = any(PLANS[p].get("updating_released")
+                   for p, _ in plans.values())
     if updating:
         lines.append(
             "🔧 ESTE MOD ESTÁ EM ATUALIZAÇÃO no momento e NÃO dá "
             "para comprar agora. Nenhum Pix é gerado. Assim que "
             "voltar a funcionar, ele libera aqui no bot. Enquanto "
             "isso, escolha outro mod da lista.")
+    elif released:
+        lines.append(
+            "🔧 ESTE MOD ESTÁ EM ATUALIZAÇÃO, mas está liberado "
+            "para comprar: você compra agora e guarda a key até "
+            "ele voltar. O tempo da key só começa a contar quando "
+            "você ativar ela pela primeira vez no aplicativo. "
+            "Não prometemos data de volta. Pagamento via Pix e "
+            "entrega automática aqui no bot.")
     else:
         lines.append("Pagamento via Pix e entrega automática aqui no bot.")
     if platform == "ios" and not updating:
@@ -998,6 +1008,14 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
         f"Acesso: {plan['duration']}\n"
         f"Preço: R$ {price:.2f}".replace(".", ",")
         + discount_note
+        + ("\n\n🔧 ATENÇÃO: este mod está EM ATUALIZAÇÃO. "
+           "Comprando agora, você guarda a key até ele voltar. "
+           "O tempo só começa a contar quando ativar a key pela "
+           "primeira vez no aplicativo. Não prometemos data de "
+           "volta nem garantia contra ban."
+           + (" Certificado GBOX/ESIGN é vendido separado."
+              if plan.get("platform") == "ios" else "")
+           if plan.get("updating_released") else "")
         + "\n\nTocando em Confirmar, eu gero o Pix. "
           "A key chega aqui automaticamente depois do pagamento.")
 
