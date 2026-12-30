@@ -1708,6 +1708,70 @@ async def removerultima_cmd(update, context):
     else:
         await update.message.reply_text("Nada pra remover.")
 
+
+_PEGAR_ALIASES = {
+    "aqua1": "24h", "aqua24": "24h", "aqua24h": "24h",
+    "aqua7": "7d", "aqua15": "15d", "aqua30": "30d",
+    "aquateste": "teste",
+}
+
+
+async def pegar_cmd(update, context):
+    """Dono pega 1 key do estoque manual pra ele mesmo (2026-12-30).
+
+    Só dono, só no privado: tira UMA entrada do plano pedido do
+    estoque manual (Gmail bônus pareado sai junto) e devolve a key
+    pra ele em texto copiável. Sem Pix, sem venda. Sem argumento,
+    lista o que tem em estoque e como usar.
+    """
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Chefe, /pegar é só no privado do bot, pra key não "
+            "aparecer no grupo.")
+        return
+    args = context.args or []
+    uso = ("Uso: /pegar PLANO\n"
+           "Exemplos: /pegar aqua30 (Aqua 30 dias) · /pegar aqua7 · "
+           "/pegar aqua15 · /pegar aqua1 (24h) · /pegar teste · "
+           "/pegar gmail · /pegar aa30 · /pegar athena30 · "
+           "/pegar ultima30 · /pegar certificado")
+    if not args:
+        lines = _manual_stock_lines(keys_store.count_by_plan(),
+                                    keys_store.count_bonus_by_plan())
+        estoque = "\n".join(lines) if lines else "• nenhum plano com estoque manual"
+        await update.message.reply_text(
+            "🔑 Pegar key do estoque pra ti, Douglas.\n\n"
+            "📦 Em estoque manual agora:\n" + estoque + "\n\n" + uso +
+            "\n\nEle tira 1 do estoque e te manda a key aqui no privado.")
+        return
+    raw = args[0].strip().lower()
+    plan = _PEGAR_ALIASES.get(raw) or resolve_plan_id(raw)
+    if plan not in PLANS or plan == "gmail10":
+        await update.message.reply_text(
+            f"Plano '{args[0]}' não conheço, Douglas.\n" + uso)
+        return
+    entry = keys_store.pop_key_entry(
+        f"pegar-dono-{int(time.time() * 1000)}",
+        update.effective_user.id, plan)
+    if not entry:
+        await update.message.reply_text(
+            f"Não tem nenhuma key de {args[0]} no estoque manual, "
+            "Douglas. Nada foi tirado. Confere em /estoque.")
+        return
+    key, bonus, validity = entry
+    label = PLANS.get(plan, {}).get("label", plan)
+    text = (f"✅ Tirei do estoque pra ti, Douglas: {label}\n\n"
+            f"`{key}`")
+    if bonus:
+        text += f"\n\nGmail bônus que veio pareado:\n`{bonus}`"
+        if validity:
+            text += f"\nValidade do bônus: {validity}"
+    text += (f"\n\nRestaram {keys_store.count_available(plan)} "
+             f"de {args[0]} no estoque manual.")
+    await update.message.reply_text(text, parse_mode="Markdown")
+
 async def addlote_cmd(update, context):
     if not is_admin(update.effective_user.id): return
     text=update.message.text or ""
@@ -2826,7 +2890,7 @@ async def ai_reply(update: Update,
     # (bug 26/12). So dono, so privado (key nao se expoe no grupo).
     if (msg.text and update.effective_user
             and is_admin(update.effective_user.id)):
-        m_cmd = re.match(r"\s*(addkey|removerultima|addlote)\b",
+        m_cmd = re.match(r"\s*(addkey|removerultima|addlote|pegar)\b",
                          text_in, re.IGNORECASE)
         if m_cmd:
             if msg.chat.type != "private":
@@ -2842,6 +2906,8 @@ async def ai_reply(update: Update,
                 await addkey_cmd(update, context)
             elif cmd == "removerultima":
                 await removerultima_cmd(update, context)
+            elif cmd == "pegar":
+                await pegar_cmd(update, context)
             else:
                 await addlote_cmd(update, context)
             _mark_ai_answered(msg)
@@ -3125,6 +3191,7 @@ def main() -> None:
     app.add_handler(CommandHandler("aqua", aqua_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
+    app.add_handler(CommandHandler("pegar", pegar_cmd))
     app.add_handler(CommandHandler("addlote", addlote_cmd))
     app.add_handler(CommandHandler("comprovanteaqui", receipts_here_cmd))
     app.add_handler(CommandHandler("grupoaqui", grupoaqui_cmd))
