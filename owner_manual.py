@@ -31,6 +31,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 🍎 iPhone: /addkey athena1 SUA-KEY · /addkey ultima1 SUA-KEY · /addkey certificado CODIGO
 📧 Gmail: /addkey gmail EMAIL:SENHA · vários: /addlote + lista
 🗑️ Tirar a última adicionada: /removerultima PLANO · várias de uma vez: /removerultima PLANO QUANTIDADE (ex.: /removerultima gmail 2)
+🔑 Pegar 1 key do estoque pra ti (tira do estoque e te manda a key aqui no privado): /pegar PLANO (ex.: /pegar aqua30 = Aqua 30 dias; sem plano, /pegar lista o estoque)
 🧠 Ensinar a IA: /ensinar texto (ou prints com legenda /ensinar)
 📚 Ver ensinamentos: /ensinamentos · tirar: /desensinar NUMERO
 🤝 Revendedor: /solicitacoes · /revendedores · /revendedor_add ID · /revendedor_remove ID
@@ -91,6 +92,7 @@ Adicionar key: /addkey PLANO SUA-KEY
 Tirar a última que entrou (errou?): /removerultima PLANO
 Várias de uma vez: /removerultima PLANO QUANTIDADE
 Exemplos: /removerultima aa1 · /removerultima gmail 2
+Pegar 1 key do estoque pra ti (sai do estoque e vem pra ti): /pegar PLANO (ex.: /pegar aqua30)
 Planos: teste, 24h, 7d, 15d, 30d, gmail, aa1/aa7/aa30, athena1/7/30, ultima1/7/30, certificado + outros jogos (nomes no /estoque)"""
 
 _REMOVER = """🗑️ Tirar key do estoque, Douglas:
@@ -101,6 +103,14 @@ Pra tirar várias de uma vez, põe a quantidade no final:
 Exemplos: /removerultima teste · /removerultima aa1 · /removerultima gmail 2
 Se a key tinha Gmail bônus pareado, ele sai junto.
 Depois confere: /estoque"""
+
+_PEGAR = """🔑 Pegar key do estoque pra ti, Douglas:
+Manda aqui no privado:
+/pegar PLANO
+Exemplos: /pegar aqua30 (Aqua 30 dias) · /pegar aqua7 · /pegar aqua15 · /pegar aqua1 (24h) · /pegar teste · /pegar gmail · /pegar aa30 · /pegar athena30 · /pegar ultima30 · /pegar certificado
+Ele tira 1 key daquele plano do estoque manual (o Gmail bônus pareado sai junto) e te manda a key aqui no privado, com quantas restaram.
+Sem plano, /pegar lista o que tem em estoque.
+⚠️ Só aqui no privado, nunca no grupo."""
 
 _ENSINAR = """🧠 Ensinar a IA, Douglas:
 Por texto: /ensinar e o texto que ela deve aprender
@@ -155,6 +165,8 @@ _TOPICS = (
     (("ensinar", "ensinamento", "desensinar", "aprender", "aprende"),
      _ENSINAR),
     (("revendedor", "revenda", "solicitac"), _REVENDEDOR),
+    (("pegar", "pega uma key", "key pra mim", "tirar do estoque pra mim"),
+     _PEGAR),
     (("remover", "tirar a ultima", "tirar ultima", "apagar key",
       "excluir key", "removerultima"), _REMOVER),
     (("postar", "post diario", "postdiario", "tabela", "anuncio",
@@ -172,7 +184,7 @@ _TOPICS = (
 
 # Jeitos de o dono pedir ajuda pra mexer no bot.
 _ASK_PATTERNS = (
-    r"\bcomo (eu )?(faco|adiciono|ponho|coloco|mexo|adiciona|coloca|poe|troco|mudo|removo|tiro|posto|vejo|libero|boto|bota|insiro|insere|cadastro|cadastra|guardo|guarda|reponho|repoe|registro|registra|lanco|lanço)\b",
+    r"\bcomo (eu )?(faco|adiciono|ponho|coloco|mexo|adiciona|coloca|poe|troco|mudo|removo|tiro|posto|vejo|libero|boto|bota|insiro|insere|cadastro|cadastra|guardo|guarda|reponho|repoe|registro|registra|lanco|lanço|pego|pegar|retiro)\b",
     r"\bcomo (que )?(eu )?(faco|adiciono|ponho|coloco|mexo|troco|mudo|boto|insiro)\b",
     r"\bonde (eu )?(coloco|ponho|adiciono|boto)\b",
     r"\bqual (o )?comando (pra|para)\b",
