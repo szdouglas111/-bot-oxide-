@@ -169,6 +169,10 @@ def ios_keyboard() -> InlineKeyboardMarkup:
         buttons.append([InlineKeyboardButton(
             f"🍎 {mod_name} OXIDE iOS", callback_data=f"ios_mod:{mod_id}",
             api_kwargs={"style": "success"})])
+    buttons.append([InlineKeyboardButton(
+        "🍎 TRACEX KERNEL OXIDE iOS",
+        callback_data="og_mod:tracex_kernel_oxide_ios",
+        api_kwargs={"style": "success"})])
     price = f"{PLANS['certificado']['price']:.2f}".replace(".", ",")
     buttons.append([InlineKeyboardButton(
         f"🔐 Certificado GBOX/ESIGN · R$ {price}",
@@ -416,6 +420,8 @@ IOS_MENU_TEXT = (
     "🍎 iPhone\nPasso 2 de 3: escolha o mod ou jogo\n\n"
     "Só hacks para iPhone aqui. Escolha o produto:\n"
     "Mods Oxide iOS: 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
+    "🍎 Tracex Kernel Oxide iOS (NOVO): 1 dia R$ 11,90 · "
+    "7 dias R$ 54,90 · 30 dias R$ 99,90\n"
     "Certificado GBOX/ESIGN: R$ 29,90\n"
     "💎 Sapphire / 🎯 Tracex / 🛡️ Jarvis / 🔷 AQ Oxide — em atualização\n"
     "🎮 Outros jogos iPhone no botão abaixo.\n\n"
