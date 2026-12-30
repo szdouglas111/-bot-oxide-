@@ -181,6 +181,13 @@ CATALOG_MODS = {
  "cry4me_oxide_android": ("oxide","Cry4me Oxide Android","android",{1:("cry4meandroid1",22.90),7:("cry4meandroid7",59.90),30:("cry4meandroid30",139.90)},"Mod de Oxide para Android. Instalação e requisitos confirmados pelo suporte antes de ativar."),
  "magic_oxide_android": ("oxide","Magic Oxide Android","android",{1:("magicandroid1",29.90),7:("magicandroid7",109.90),14:("magicandroid14",179.90)},"Mod de Oxide para Android. Instalação e requisitos confirmados pelo suporte antes de ativar."),
  "etacheat_oxide_android": ("oxide","ETACHEAT Oxide Android","android",{1:("etacheatandroid1",22.90),7:("etacheatandroid7",68.90),30:("etacheatandroid30",136.90)},"Mod de Oxide para Android."),
+ # VIENTO Oxide Android (Douglas aprovou 2026-12-30 13:31 "suba ele
+ # desse mesmo jeito... valor de trinta e poucos"): so plano de 1 dia
+ # no painel do fornecedor (#230 VIETO, US$2.97, estoque 1 nos prints
+ # de 2026-12-29 23:53). Status Updating no ETACHEATS em 2026-12-30:
+ # visivel em atualizacao e BLOQUEADO (sem Pix), sem aplicativo/guia
+ # confirmado, nao entra nos liberados em atualizacao.
+ "viento_oxide_android": ("oxide","Viento Oxide Android","android",{1:("vientoandroid1",33.90)},"Mod de Oxide para Android. Funções: ESP de jogador (linhas, caixas, esqueleto, nome, vida e distância até 250 m, contador de inimigos e setas fora da tela), ESP de loot e minério, radar, aimbot, sem recuo, sem espalhar a bala, farm automático de recursos, câmera livre, controle de tempo, modo stream e trocador de skin das armas. Instalação e requisitos confirmados pelo suporte antes de ativar; não é compatível com todos os aparelhos."),
  "sapphire_oxide_ios": ("oxide","Sapphire Oxide iPhone","ios",{1:("sapphireios1",22.90),7:("sapphireios7",79.90),30:("sapphireios30",182.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
  "tracex_oxide_ios": ("oxide","Tracex Oxide iPhone","ios",{30:("tracexoxideios30",113.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
  "jarvis_oxide_ios": ("oxide","Jarvis Oxide iPhone","ios",{1:("jarvisios1",22.90),7:("jarvisios7",68.90),30:("jarvisios30",136.90)},"Mod de Oxide para iPhone. Instalação usa certificado GBOX/ESIGN vendido separado, sem jailbreak."),
