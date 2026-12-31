@@ -1966,12 +1966,21 @@ async def delivery_file_cmd(update: Update,
         delivery_files.save_slot("video", msg.video.file_id, "video")
         slot = "video"
     elif msg.document:
-        slot = delivery_files.slot_for_name(msg.document.file_name or "")
+        file_name = msg.document.file_name or ""
+        slot = delivery_files.slot_for_name(file_name)
+        # Tracex Kernel: legenda "tracex" tambem identifica o IPA
+        # non-jailbreak, mesmo se o nome do arquivo vier diferente.
+        # O .tipa (jailbreak) nunca entra: cliente comum nao usa.
+        if not slot and "tracex" in (msg.caption or "").lower() \
+                and file_name.lower().endswith(".ipa"):
+            slot = delivery_files.TRACEX_SLOT
         if not slot:
             await msg.reply_text(
                 "Não reconheci esse arquivo. Envie KernelSU, DirtyFrag, "
-                "root-my-android, o vídeo de instalação, o Zygisk-Next "
-                "ou o spooferfixautoban.zip.")
+                "root-my-android, o vídeo de instalação, o Zygisk-Next, "
+                "o spooferfixautoban.zip ou o IPA non-jailbreak do "
+                "Tracex Kernel (com a legenda tracex). O arquivo .tipa "
+                "é só jailbreak e não entra na entrega.")
             return
         delivery_files.save_slot(slot, msg.document.file_id, "document")
     else:
@@ -1979,7 +1988,8 @@ async def delivery_file_cmd(update: Update,
     done = ", ".join(
         delivery_files.LABELS[s]
         for s in delivery_files.configured_slots(
-            delivery_files.SLOTS + delivery_files.SPOOFER_SLOTS))
+            delivery_files.SLOTS + delivery_files.SPOOFER_SLOTS
+            + [delivery_files.TRACEX_SLOT]))
     await msg.reply_text(
         f"✅ {delivery_files.LABELS[slot]} salvo para entrega automática.\n"
         f"Já configurados: {done}")
