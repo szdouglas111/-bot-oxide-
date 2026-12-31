@@ -13,12 +13,20 @@ DELIVERY_FILES_FILE = os.path.join(DATA_DIR, "delivery_files.json")
 
 # Ordem de entrega: apps primeiro, vídeo por último.
 SLOTS = ["kernelsu", "dirtyfrag", "root", "aqua", "video"]
+# Arquivos do spoofer/auto-ban (enviados pela IA, nao na entrega Aqua).
+SPOOFER_SLOTS = ["zygisk", "spoofer"]
+# App do Tracex Kernel Oxide iPhone: slot separado, entregue SO na
+# compra de key Tracex Kernel (nunca junto da entrega Aqua/Android).
+TRACEX_SLOT = "tracex_kernel"
 LABELS = {
     "kernelsu": "KernelSU",
     "dirtyfrag": "DirtyFrag",
     "root": "root-my-android",
     "aqua": "AQUA Menu",
     "video": "Vídeo de instalação",
+    "zygisk": "Zygisk-Next",
+    "spoofer": "spooferfixautoban.zip",
+    "tracex_kernel": "Tracex Kernel Oxide iPhone (IPA)",
 }
 
 
@@ -40,6 +48,16 @@ def save_slot(slot: str, file_id: str, kind: str) -> None:
 
 def slot_for_name(name: str) -> str | None:
     name = (name or "").lower()
+    # Tracex Kernel iPhone: so o IPA non-jailbreak entra na entrega.
+    # O .tipa e so para aparelho com jailbreak e NAO e salvo aqui,
+    # para nao entregar o arquivo errado ao cliente comum.
+    if ("tracex" in name or "oxide_kernel" in name) \
+            and name.endswith(".ipa"):
+        return TRACEX_SLOT
+    if "zygisk" in name:
+        return "zygisk"
+    if "spoofer" in name:
+        return "spoofer"
     if "kernelsu" in name:
         return "kernelsu"
     if "dirtyfrag" in name:
@@ -51,6 +69,7 @@ def slot_for_name(name: str) -> str | None:
     return None
 
 
-def configured_slots() -> list[str]:
+def configured_slots(slots: list[str] | None = None) -> list[str]:
     data = load()
-    return [s for s in SLOTS if data.get(s, {}).get("file_id")]
+    return [s for s in (slots or SLOTS)
+            if data.get(s, {}).get("file_id")]
