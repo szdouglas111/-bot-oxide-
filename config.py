@@ -269,6 +269,7 @@ PLANS["jarvisandroid1"] = {
     "duration": "1 dia",
     "price": 11.90,
     "jarvis_android": True,
+    "removed": True,  # retirado da loja a pedido do Douglas 2026-12-31
     "platform": "android",
     "mod": "jarvis_android",
 }
