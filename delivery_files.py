@@ -18,6 +18,7 @@ SPOOFER_SLOTS = ["zygisk", "spoofer"]
 # App do Tracex Kernel Oxide iPhone: slot separado, entregue SO na
 # compra de key Tracex Kernel (nunca junto da entrega Aqua/Android).
 TRACEX_SLOT = "tracex_kernel"
+TRACEX_VIDEO_SLOT = "tracex_kernel_video"
 LABELS = {
     "kernelsu": "KernelSU",
     "dirtyfrag": "DirtyFrag",
@@ -27,6 +28,7 @@ LABELS = {
     "zygisk": "Zygisk-Next",
     "spoofer": "spooferfixautoban.zip",
     "tracex_kernel": "Tracex Kernel Oxide iPhone (IPA)",
+    "tracex_kernel_video": "Vídeo de instalação Tracex Kernel",
 }
 
 
