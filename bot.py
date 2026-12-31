@@ -1962,9 +1962,21 @@ async def delivery_file_cmd(update: Update,
     if not is_admin(update.effective_user.id):
         return
     msg = update.message
+    caption = (msg.caption or "").lower()
     if msg.video:
-        delivery_files.save_slot("video", msg.video.file_id, "video")
-        slot = "video"
+        # Video do Tracex: legenda "tracex video" salva no slot
+        # separado do Tracex (entregue so na compra Tracex Kernel).
+        # Video sem essa legenda continua sendo o da entrega Aqua.
+        if "tracex" in caption:
+            slot = delivery_files.TRACEX_VIDEO_SLOT
+        else:
+            slot = "video"
+        delivery_files.save_slot(slot, msg.video.file_id, "video")
+    elif msg.document and "tracex" in caption and "video" in caption \
+            and (msg.document.file_name or "").lower().endswith(
+                (".mp4", ".mov")):
+        slot = delivery_files.TRACEX_VIDEO_SLOT
+        delivery_files.save_slot(slot, msg.document.file_id, "video")
     elif msg.document:
         file_name = msg.document.file_name or ""
         slot = delivery_files.slot_for_name(file_name)
@@ -1979,7 +1991,9 @@ async def delivery_file_cmd(update: Update,
                 "Não reconheci esse arquivo. Envie KernelSU, DirtyFrag, "
                 "root-my-android, o vídeo de instalação, o Zygisk-Next, "
                 "o spooferfixautoban.zip ou o IPA non-jailbreak do "
-                "Tracex Kernel (com a legenda tracex). O arquivo .tipa "
+                "Tracex Kernel (com a legenda tracex) ou o vídeo de "
+                "instalação do Tracex (com a legenda tracex video). "
+                "O arquivo .tipa "
                 "é só jailbreak e não entra na entrega.")
             return
         delivery_files.save_slot(slot, msg.document.file_id, "document")
@@ -1989,7 +2003,8 @@ async def delivery_file_cmd(update: Update,
         delivery_files.LABELS[s]
         for s in delivery_files.configured_slots(
             delivery_files.SLOTS + delivery_files.SPOOFER_SLOTS
-            + [delivery_files.TRACEX_SLOT]))
+            + [delivery_files.TRACEX_SLOT,
+               delivery_files.TRACEX_VIDEO_SLOT]))
     await msg.reply_text(
         f"✅ {delivery_files.LABELS[slot]} salvo para entrega automática.\n"
         f"Já configurados: {done}")
