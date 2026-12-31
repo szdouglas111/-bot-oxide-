@@ -139,6 +139,7 @@ Se eu disser que o grupo não está salvo: manda /grupoaqui no grupo, no tópico
 _VIDEO = """🎬 Trocar o vídeo/arquivo de entrega, Douglas:
 Manda o vídeo novo aqui no meu privado que eu salvo e passo a entregar ele.
 Arquivo (APK/zip) também: manda aqui no privado com o nome certo (KernelSU, DirtyFrag, root-my-android, Zygisk-Next, spooferfixautoban.zip) que eu reconheço e troco.
+Tracex Kernel iPhone: manda aqui no privado o arquivo IPA non-jailbreak (iOS 14 até 27.2.1) com a legenda tracex, que eu salvo e passo a mandar ele junto de toda key Tracex vendida. O arquivo .tipa é só jailbreak, não manda esse.
 Não manda o app AQUA Menu: ele atualiza toda hora."""
 
 _RESUMO = """📊 Ver como está a loja, Douglas:
