@@ -136,10 +136,6 @@ def android_keyboard() -> InlineKeyboardMarkup:
             callback_data="athena_android_menu",
             api_kwargs={"style": "success"})],
         [InlineKeyboardButton(
-            "🛡️ JARVIS OXIDE Android Lite — 1 dia · R$ 11,90",
-            callback_data="jarvis_menu",
-            api_kwargs={"style": "success"})],
-        [InlineKeyboardButton(
             "🔥 CRY4ME OXIDE Android — em atualização",
             callback_data="og_mod:cry4me_oxide_android")],
         [InlineKeyboardButton(
@@ -221,26 +217,6 @@ def athena_android_keyboard() -> InlineKeyboardMarkup:
             api_kwargs={"style": "success"})])
     buttons.append(_back_main_row("platform_android"))
     return InlineKeyboardMarkup(buttons)
-
-
-JARVIS_MENU_TEXT = (
-    "🤖 Android › Jarvis Oxide Lite\n"
-    "Passo 3 de 3: escolha os dias\n\n"
-    "1 dia R$ 11,90\n\n"
-    "Pagamento via Pix e entrega automática aqui no bot.\n"
-    "⚠️ Confira os requisitos de instalação no suporte antes "
-    "de ativar a key. Auto-farm é bem limitado/não prometido.\n"
-    "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
-
-
-def jarvis_keyboard() -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup([
-        [InlineKeyboardButton(
-            "🛡️ JARVIS — Acesso 1 dia · R$ 11,90",
-            callback_data="plan:jarvisandroid1",
-            api_kwargs={"style": "success"})],
-        _back_main_row("platform_android"),
-    ])
 
 
 OTHER_GAMES_MENU_TEXT = (
@@ -391,7 +367,6 @@ ANDROID_MENU_TEXT = (
     "Só hacks para Android aqui. Escolha:\n"
     "🔑 AQUA Oxide — COM ROOT\n"
     "🤖 ATHENA Oxide — SEM ROOT\n"
-    "🛡️ JARVIS Oxide Lite — 1 dia R$ 11,90\n"
     "🔥 Cry4me / ✨ Magic / ⚡ Etacheat / 🌪️ Viento Oxide — em atualização\n"
     "🎮 Outros jogos Android (PUBG, Free Fire, COD e mais)\n\n"
     "Pagamento via Pix e entrega automática aqui no bot.\n"
@@ -1270,7 +1245,9 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         return
     if query.data == "jarvis_menu":
         await query.message.reply_text(
-            JARVIS_MENU_TEXT, reply_markup=jarvis_keyboard())
+            "O Jarvis Oxide Android saiu da loja e não está mais "
+            "à venda. Nenhum Pix foi gerado. Veja os mods "
+            "disponíveis no /start.")
         return
     if query.data == "athena_android_menu":
         await query.message.reply_text(
@@ -1430,6 +1407,12 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         if not plan:
             await query.message.reply_text("Plano não encontrado. Use /start.")
             return
+        if plan.get("removed"):
+            await query.message.reply_text(
+                "Este mod saiu da loja e não está mais à venda. "
+                "Nenhum Pix foi gerado. Veja os mods disponíveis "
+                "no /start.")
+            return
         if plan.get("updating"):
             await query.message.reply_text(
                 f"🔧 {plan['label']}\n\n"
@@ -1465,6 +1448,11 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
         await query.message.reply_text("Plano não encontrado. Use /start.")
         return
 
+    if plan.get("removed"):
+        await query.message.reply_text(
+            "Este mod saiu da loja e não está mais à venda. "
+            "Nenhum Pix foi gerado.")
+        return
     if plan.get("updating"):
         await query.message.reply_text(
             "🔧 Este mod está em atualização e não dá para comprar "
@@ -1606,7 +1594,6 @@ def _manual_stock_lines(counts, bonus_counts=None):
         ("Athena Android", [("athenaandroid1", "1 dia"),
                             ("athenaandroid7", "7 dias"),
                             ("athenaandroid30", "30 dias")]),
-        ("Jarvis Android Lite", [("jarvisandroid1", "1 dia")]),
         ("Athena iOS", [("athena1", "1 dia"), ("athena7", "7 dias"),
                         ("athena30", "30 dias")]),
         ("Ultima iOS", [("ultima1", "1 dia"), ("ultima7", "7 dias"),
