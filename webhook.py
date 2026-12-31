@@ -127,7 +127,8 @@ def send_tracex_kernel_app(chat_id: int) -> None:
         "acabou de receber. O tempo da key conta da primeira "
         "ativação no aplicativo.\n"
         "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
-    entry = delivery_files.load().get(delivery_files.TRACEX_SLOT, {})
+    data = delivery_files.load()
+    entry = data.get(delivery_files.TRACEX_SLOT, {})
     if entry.get("file_id"):
         send_telegram_message(
             chat_id,
@@ -140,20 +141,44 @@ def send_tracex_kernel_app(chat_id: int) -> None:
                       delivery_files.TRACEX_SLOT]},
             timeout=60)
         resp.raise_for_status()
-        send_telegram_message(chat_id, steps)
-        return
-    # Sem IPA salvo no bot: canal de arquivos do fornecedor, com a
-    # identificacao exata do arquivo certo (nome do IPA non-jailbreak
-    # nao confirmado; o .tipa e so jailbreak). Underscores escapados
-    # para nao quebrar o Markdown da mensagem.
-    send_telegram_message(
-        chat_id,
-        "📦 Aplicativo do Tracex Kernel: baixe no canal de "
-        "arquivos https://t.me/multipanelfiles\n"
-        "✅ Baixe o arquivo IPA escrito \"Non-Jailbreak "
-        "(iOS 14 ~ iOS 27.2.1)\" (11,2 MB).\n"
-        "🚫 NÃO baixe o OXIDE\\_KERNEL\\_1.0.0\\_1798738708.tipa: "
-        "esse é só para aparelho com jailbreak.\n\n" + steps)
+    else:
+        # Sem IPA salvo no bot: canal de arquivos do fornecedor, com a
+        # identificacao exata do arquivo certo (o .tipa e so jailbreak).
+        # Underscores escapados para nao quebrar o Markdown.
+        send_telegram_message(
+            chat_id,
+            "📦 Aplicativo do Tracex Kernel: baixe no canal de "
+            "arquivos https://t.me/multipanelfiles\n"
+            "✅ Baixe o arquivo IPA escrito \"Non-Jailbreak "
+            "(iOS 14 ~ iOS 27.2.1)\" (11,2 MB).\n"
+            "🚫 NÃO baixe o OXIDE\\_KERNEL\\_1.0.0\\_1798738708.tipa: "
+            "esse é só para aparelho com jailbreak.")
+    # Video de instalacao do Tracex (pedido do Douglas 2026-12-31):
+    # vai depois do aplicativo e antes dos passos, se estiver salvo
+    # (admin salva enviando o video no privado com legenda
+    # "tracex video"). Falha aqui nao desfaz a key nem o aplicativo:
+    # avisa o Douglas e os passos seguem.
+    video = data.get(delivery_files.TRACEX_VIDEO_SLOT, {})
+    if video.get("file_id"):
+        try:
+            resp = requests.post(
+                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo",
+                json={"chat_id": chat_id, "video": video["file_id"],
+                      "caption": "🎬 Vídeo de instalação do Tracex Kernel"},
+                timeout=60)
+            resp.raise_for_status()
+        except Exception:
+            log.exception("Falha ao enviar video Tracex p/ %s", chat_id)
+            if ADMIN_TELEGRAM_ID:
+                try:
+                    send_telegram_message(
+                        int(ADMIN_TELEGRAM_ID),
+                        "⚠️ Key e aplicativo Tracex entregues, mas o "
+                        f"vídeo de instalação não saiu sozinho. Cliente "
+                        f"id {chat_id}. Mande o vídeo manualmente.")
+                except Exception:
+                    log.exception("Falha avisar admin video Tracex")
+    send_telegram_message(chat_id, steps)
 
 
 def deliver_reseller_package(order: dict) -> None:
@@ -590,7 +615,7 @@ def _deliver_key(order: dict) -> None:
                 try:
                     send_telegram_message(
                         int(ADMIN_TELEGRAM_ID),
-                        f"⚠️ Key Tracex entregue mas o aplicativo nao "
+                        f"⚠️ Key Tracex entregue mas o aplicativo/vídeo nao "
                         f"saiu sozinho. Pedido {order['order_id']}, "
                         f"cliente id {order['telegram_id']}. Mande o "
                         "app do Tracex Kernel manualmente.")
