@@ -100,6 +100,62 @@ def send_delivery_files(chat_id: int) -> None:
             log.exception("Falha ao enviar arquivo de entrega %s", slot)
 
 
+TRACEX_KERNEL_PLANS = {
+    "tracexkerneloxideios1", "tracexkerneloxideios7",
+    "tracexkerneloxideios30",
+}
+
+
+def send_tracex_kernel_app(chat_id: int) -> None:
+    """Entrega o aplicativo do Tracex Kernel junto da key (pedido do
+    Douglas 2026-12-31, para nao precisar refazer tutorial).
+
+    Se o Douglas salvou o IPA non-jailbreak no bot (enviando o
+    arquivo no privado), o bot reenvia o proprio arquivo pelo
+    file_id. Sem arquivo salvo, manda o canal de arquivos do
+    fornecedor indicando exatamente qual arquivo baixar. Nunca
+    promete funcionamento para todo cliente nem ausencia de ban.
+    """
+    steps = (
+        "🍎 Como instalar o Tracex Kernel:\n"
+        "1. Tenha o certificado GBOX/ESIGN instalado (vendido "
+        "separado na seção 🍎 iPhone do bot).\n"
+        "2. Salve o arquivo do aplicativo no eSign.\n"
+        "3. No eSign, assine o aplicativo com o seu certificado "
+        "e instale.\n"
+        "4. Abra o aplicativo instalado e insira a key que "
+        "acabou de receber. O tempo da key conta da primeira "
+        "ativação no aplicativo.\n"
+        "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
+    entry = delivery_files.load().get(delivery_files.TRACEX_SLOT, {})
+    if entry.get("file_id"):
+        send_telegram_message(
+            chat_id,
+            "📦 Aqui está o aplicativo do Tracex Kernel "
+            "(non-jailbreak, iOS 14 até 27.2.1):")
+        resp = requests.post(
+            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendDocument",
+            json={"chat_id": chat_id, "document": entry["file_id"],
+                  "caption": delivery_files.LABELS[
+                      delivery_files.TRACEX_SLOT]},
+            timeout=60)
+        resp.raise_for_status()
+        send_telegram_message(chat_id, steps)
+        return
+    # Sem IPA salvo no bot: canal de arquivos do fornecedor, com a
+    # identificacao exata do arquivo certo (nome do IPA non-jailbreak
+    # nao confirmado; o .tipa e so jailbreak). Underscores escapados
+    # para nao quebrar o Markdown da mensagem.
+    send_telegram_message(
+        chat_id,
+        "📦 Aplicativo do Tracex Kernel: baixe no canal de "
+        "arquivos https://t.me/multipanelfiles\n"
+        "✅ Baixe o arquivo IPA escrito \"Non-Jailbreak "
+        "(iOS 14 ~ iOS 27.2.1)\" (11,2 MB).\n"
+        "🚫 NÃO baixe o OXIDE\\_KERNEL\\_1.0.0\\_1798738708.tipa: "
+        "esse é só para aparelho com jailbreak.\n\n" + steps)
+
+
 def deliver_reseller_package(order: dict) -> None:
     """Entrega o pacote de entrada (1 key de cada plano) e libera o
     revendedor. Tudo ou nada: sem as 4 keys, nada sai e ninguém é
@@ -521,6 +577,25 @@ def _deliver_key(order: dict) -> None:
                     "24-48 horas). Use logo.")
         delivery_text += "\n" + "\n".join(bonus_lines)
     send_telegram_message(order["telegram_id"], delivery_text)
+    if order["plan_id"] in TRACEX_KERNEL_PLANS:
+        # Aplicativo do Tracex junto da compra (pedido do Douglas
+        # 2026-12-31). Isolado: falha aqui nao desfaz a entrega da
+        # key nem impede comprovante/indicacao; admin e avisado.
+        try:
+            send_tracex_kernel_app(order["telegram_id"])
+        except Exception:
+            log.exception("Falha ao enviar app Tracex %s",
+                          order["order_id"])
+            if ADMIN_TELEGRAM_ID:
+                try:
+                    send_telegram_message(
+                        int(ADMIN_TELEGRAM_ID),
+                        f"⚠️ Key Tracex entregue mas o aplicativo nao "
+                        f"saiu sozinho. Pedido {order['order_id']}, "
+                        f"cliente id {order['telegram_id']}. Mande o "
+                        "app do Tracex Kernel manualmente.")
+                except Exception:
+                    log.exception("Falha avisar admin app Tracex")
     if order.get("reseller"):
         resellers.record_purchase(order["telegram_id"])
         if ADMIN_TELEGRAM_ID:
