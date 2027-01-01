@@ -76,109 +76,120 @@ def send_telegram_message(chat_id: int, text: str) -> None:
     resp.raise_for_status()
 
 
+def _send_saved_file(chat_id: int, entry: dict, caption: str) -> None:
+    method = "sendVideo" if entry.get("kind") == "video" else "sendDocument"
+    field = "video" if entry.get("kind") == "video" else "document"
+    resp = requests.post(
+        f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}",
+        json={"chat_id": chat_id, field: entry["file_id"],
+              "caption": caption},
+        timeout=60)
+    resp.raise_for_status()
+
+
+def _alert_admin(text: str) -> None:
+    if ADMIN_TELEGRAM_ID:
+        try:
+            send_telegram_message(int(ADMIN_TELEGRAM_ID), text)
+        except Exception:
+            log.exception("Falha avisar admin")
+
+
 def send_delivery_files(chat_id: int) -> None:
-    """Envia apps + vídeo de instalação salvos pelo admin (file_id)."""
+    """Entrega Aqua: apps salvos -> tutorial ARCANJO MOD -> video.
+
+    Sem nenhum arquivo salvo, avisa o cliente pra pegar com o
+    suporte e alerta o Douglas (nunca promete arquivo que nao tem).
+    Falha num arquivo nao desfaz a key nem para os outros."""
     data = delivery_files.load()
     slots = delivery_files.configured_slots()
     if not slots:
+        send_telegram_message(
+            chat_id,
+            "📦 Os arquivos de instalação do Aqua ainda não estão "
+            "salvos aqui no bot. Chama o suporte no grupo oficial "
+            "https://t.me/outimooxidechets que a gente te passa "
+            "os arquivos certos pra tua key.")
+        _alert_admin(
+            f"⚠️ Key Aqua entregue mas nenhum arquivo de instalação "
+            f"está salvo no bot. Cliente id {chat_id}. Manda os "
+            "arquivos no privado do bot (legenda aqua / aquatempsu "
+            "/ kernelsu) ou passa pro cliente na mão.")
         return
     send_telegram_message(
         chat_id,
-        "📦 Agora baixe os aplicativos e veja o vídeo de instalação:")
+        "📦 Agora baixe os aplicativos de instalação:")
+    tutorial_sent = False
     for slot in slots:
-        entry = data[slot]
-        method = "sendVideo" if entry.get("kind") == "video" else "sendDocument"
-        field = "video" if entry.get("kind") == "video" else "document"
+        if slot == "video" and not tutorial_sent:
+            send_telegram_message(
+                chat_id, delivery_files.aqua_tutorial_text())
+            tutorial_sent = True
         try:
-            resp = requests.post(
-                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/{method}",
-                json={"chat_id": chat_id, field: entry["file_id"],
-                      "caption": delivery_files.LABELS[slot]},
-                timeout=60)
-            resp.raise_for_status()
-        except requests.HTTPError:
+            _send_saved_file(chat_id, data[slot],
+                             delivery_files.LABELS[slot])
+        except Exception:
             log.exception("Falha ao enviar arquivo de entrega %s", slot)
+            _alert_admin(
+                f"⚠️ Key Aqua entregue mas o arquivo "
+                f"{delivery_files.LABELS[slot]} não saiu sozinho. "
+                f"Cliente id {chat_id}. Manda ele manualmente.")
+    if not tutorial_sent:
+        send_telegram_message(
+            chat_id, delivery_files.aqua_tutorial_text())
 
 
-TRACEX_KERNEL_PLANS = {
-    "tracexkerneloxideios1", "tracexkerneloxideios7",
-    "tracexkerneloxideios30",
-}
+def send_mod_app(chat_id: int, plan_id: str) -> None:
+    """Aplicativo + tutorial + video junto da key, pra TODOS os
+    mods com aplicativo (pedido do Douglas 2027-01-01).
 
-
-def send_tracex_kernel_app(chat_id: int) -> None:
-    """Entrega o aplicativo do Tracex Kernel junto da key (pedido do
-    Douglas 2026-12-31, para nao precisar refazer tutorial).
-
-    Se o Douglas salvou o IPA non-jailbreak no bot (enviando o
-    arquivo no privado), o bot reenvia o proprio arquivo pelo
-    file_id. Sem arquivo salvo, manda o canal de arquivos do
-    fornecedor indicando exatamente qual arquivo baixar. Nunca
-    promete funcionamento para todo cliente nem ausencia de ban.
-    """
-    steps = (
-        "🍎 Como instalar o Tracex Kernel:\n"
-        "1. Tenha o certificado GBOX/ESIGN instalado (vendido "
-        "separado na seção 🍎 iPhone do bot).\n"
-        "2. Salve o arquivo do aplicativo no eSign.\n"
-        "3. No eSign, assine o aplicativo com o seu certificado "
-        "e instale.\n"
-        "4. Abra o aplicativo instalado e insira a key que "
-        "acabou de receber. O tempo da key conta da primeira "
-        "ativação no aplicativo.\n"
-        "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
+    Ordem: aplicativo (arquivo salvo; sem arquivo, canal de
+    arquivos + qual procurar, sem promessa) -> tutorial limpo
+    ARCANJO MOD -> video de instalacao se salvo. Falha aqui nao
+    desfaz a key: alerta o Douglas e o resto segue."""
+    mod_id = delivery_files.app_for_plan(plan_id)
+    if not mod_id:
+        return
+    label = delivery_files.mod_label(mod_id)
     data = delivery_files.load()
-    entry = data.get(delivery_files.TRACEX_SLOT, {})
+    entry = data.get(delivery_files.app_slot(mod_id), {})
     if entry.get("file_id"):
-        send_telegram_message(
-            chat_id,
-            "📦 Aqui está o aplicativo do Tracex Kernel "
-            "(non-jailbreak, iOS 14 até 27.2.1):")
-        resp = requests.post(
-            f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendDocument",
-            json={"chat_id": chat_id, "document": entry["file_id"],
-                  "caption": delivery_files.LABELS[
-                      delivery_files.TRACEX_SLOT]},
-            timeout=60)
-        resp.raise_for_status()
+        try:
+            send_telegram_message(
+                chat_id, f"📦 Aqui está o aplicativo do {label}:")
+            _send_saved_file(
+                chat_id, entry,
+                delivery_files.label_for_slot(
+                    delivery_files.app_slot(mod_id)))
+        except Exception:
+            log.exception("Falha ao enviar app %s p/ %s",
+                          mod_id, chat_id)
+            _alert_admin(
+                f"⚠️ Key do {label} entregue mas o aplicativo não "
+                f"saiu sozinho. Cliente id {chat_id}. Manda o "
+                "aplicativo manualmente.")
+            send_telegram_message(
+                chat_id,
+                delivery_files.channel_fallback_text(mod_id))
     else:
-        # Sem IPA salvo no bot: canal de arquivos do fornecedor, com a
-        # identificacao exata do arquivo certo (o .tipa e so jailbreak).
-        # Underscores escapados para nao quebrar o Markdown.
         send_telegram_message(
-            chat_id,
-            "📦 Aplicativo do Tracex Kernel: baixe no canal de "
-            "arquivos https://t.me/multipanelfiles\n"
-            "✅ Baixe o arquivo IPA escrito \"Non-Jailbreak "
-            "(iOS 14 ~ iOS 27.2.1)\" (11,2 MB).\n"
-            "🚫 NÃO baixe o OXIDE\\_KERNEL\\_1.0.0\\_1798738708.tipa: "
-            "esse é só para aparelho com jailbreak.")
-    # Video de instalacao do Tracex (pedido do Douglas 2026-12-31):
-    # vai depois do aplicativo e antes dos passos, se estiver salvo
-    # (admin salva enviando o video no privado com legenda
-    # "tracex video"). Falha aqui nao desfaz a key nem o aplicativo:
-    # avisa o Douglas e os passos seguem.
-    video = data.get(delivery_files.TRACEX_VIDEO_SLOT, {})
+            chat_id, delivery_files.channel_fallback_text(mod_id))
+    send_telegram_message(
+        chat_id, delivery_files.tutorial_text(mod_id))
+    video = data.get(delivery_files.video_slot(mod_id), {})
     if video.get("file_id"):
         try:
-            resp = requests.post(
-                f"https://api.telegram.org/bot{TELEGRAM_BOT_TOKEN}/sendVideo",
-                json={"chat_id": chat_id, "video": video["file_id"],
-                      "caption": "🎬 Vídeo de instalação do Tracex Kernel"},
-                timeout=60)
-            resp.raise_for_status()
+            _send_saved_file(
+                chat_id, video,
+                "🎬 " + delivery_files.label_for_slot(
+                    delivery_files.video_slot(mod_id)))
         except Exception:
-            log.exception("Falha ao enviar video Tracex p/ %s", chat_id)
-            if ADMIN_TELEGRAM_ID:
-                try:
-                    send_telegram_message(
-                        int(ADMIN_TELEGRAM_ID),
-                        "⚠️ Key e aplicativo Tracex entregues, mas o "
-                        f"vídeo de instalação não saiu sozinho. Cliente "
-                        f"id {chat_id}. Mande o vídeo manualmente.")
-                except Exception:
-                    log.exception("Falha avisar admin video Tracex")
-    send_telegram_message(chat_id, steps)
+            log.exception("Falha ao enviar video %s p/ %s",
+                          mod_id, chat_id)
+            _alert_admin(
+                f"⚠️ Key e aplicativo do {label} entregues, mas o "
+                f"vídeo de instalação não saiu sozinho. Cliente "
+                f"id {chat_id}. Mande o vídeo manualmente.")
 
 
 def deliver_reseller_package(order: dict) -> None:
@@ -493,42 +504,8 @@ def _deliver_key(order: dict) -> None:
                               "Guarde com cuidado e não compartilhe. "
                               "Suporte de instalação no grupo oficial: "
                               "https://t.me/outimooxidechets")
-        else:
-            delivery_text += ("\n\n🍎 Instalação no iPhone: esse mod usa "
-                              "certificado GBOX/ESIGN para instalar. Se "
-                              "ainda não tem o certificado, ele está no "
-                              "seção 🍎 iPhone do bot. "
-                              "⚠️ ATHENA iOS: funciona nos aparelhos com iOS "
-                              "abaixo do 27. Confere tua versão em "
-                              "Ajustes > Geral > Sobre. Suporte no "
-                              "grupo oficial: https://t.me/outimooxidechets")
-    if plan.get("ios") and order["plan_id"].startswith("athena"):
-        delivery_text += ("\nRelato de 25/12: cliente jogando "
-                          "Athena iOS desde a manhã sem ban até "
-                          "aquele momento. É só um relato, não "
-                          "garantia: use em aparelho com iOS abaixo do 27.")
-    if plan.get("other_game") and plan.get("platform") == "ios":
-        delivery_text += (
-            "\n\n🍎 Instalação no iPhone: esse mod usa certificado "
-            "GBOX/ESIGN para instalar, vendido SEPARADO na seção "
-            "🍎 iPhone do bot (sem jailbreak). Se ainda não tem "
-            "o certificado, compre ele antes de tentar instalar. "
-            "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
-            "ban. Suporte no grupo oficial: "
-            "https://t.me/outimooxidechets")
-        if order["plan_id"] == "oasispubgios1":
-            delivery_text += (
-                "\nOasis PUBG iOS é ESP e usa importação do arquivo "
-                "DATA da versão do jogo; peça o passo a passo ao "
-                "suporte no grupo oficial.")
-    if plan.get("other_game") and plan.get("platform") == "android":
-        delivery_text += (
-            "\n\n🤖 Instalação no Android: siga as instruções do "
-            "suporte no grupo oficial antes de ativar a key: "
-            "https://t.me/outimooxidechets\n"
-            "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá "
-            "ban, e não prometemos compatibilidade com todos os "
-            "aparelhos.")
+        # Athena/Ultima iOS: aplicativo + tutorial vao logo depois
+        # da key (send_mod_app), sem repetir texto aqui.
     if plan.get("jarvis_android"):
         delivery_text += (
             "\n\n🛡️ JARVIS OXIDE Android Lite: confira os requisitos "
@@ -602,25 +579,24 @@ def _deliver_key(order: dict) -> None:
                     "24-48 horas). Use logo.")
         delivery_text += "\n" + "\n".join(bonus_lines)
     send_telegram_message(order["telegram_id"], delivery_text)
-    if order["plan_id"] in TRACEX_KERNEL_PLANS:
-        # Aplicativo do Tracex junto da compra (pedido do Douglas
-        # 2026-12-31). Isolado: falha aqui nao desfaz a entrega da
-        # key nem impede comprovante/indicacao; admin e avisado.
+    if not order.get("reseller") and delivery_files.app_for_plan(
+            order["plan_id"]):
+        # Aplicativo + tutorial ARCANJO MOD + video junto da key,
+        # pra todos os mods com aplicativo (Douglas 2027-01-01).
+        # Isolado: falha aqui nao desfaz a key nem impede
+        # comprovante/indicacao; admin e avisado. Revendedor segue
+        # sem arquivos de entrega, como antes.
         try:
-            send_tracex_kernel_app(order["telegram_id"])
+            send_mod_app(order["telegram_id"], order["plan_id"])
         except Exception:
-            log.exception("Falha ao enviar app Tracex %s",
+            log.exception("Falha ao enviar app %s",
                           order["order_id"])
-            if ADMIN_TELEGRAM_ID:
-                try:
-                    send_telegram_message(
-                        int(ADMIN_TELEGRAM_ID),
-                        f"⚠️ Key Tracex entregue mas o aplicativo/vídeo nao "
-                        f"saiu sozinho. Pedido {order['order_id']}, "
-                        f"cliente id {order['telegram_id']}. Mande o "
-                        "app do Tracex Kernel manualmente.")
-                except Exception:
-                    log.exception("Falha avisar admin app Tracex")
+            _alert_admin(
+                f"⚠️ Key entregue mas o aplicativo/tutorial não "
+                f"saiu sozinho. Pedido {order['order_id']}, plano "
+                f"{order['plan_id']}, cliente id "
+                f"{order['telegram_id']}. Manda o aplicativo "
+                "manualmente.")
     if order.get("reseller"):
         resellers.record_purchase(order["telegram_id"])
         if ADMIN_TELEGRAM_ID:
