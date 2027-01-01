@@ -11,6 +11,8 @@ No grupo, comando admin não é exposto: o dono é mandado pro privado.
 import re
 import unicodedata
 
+import delivery_files
+
 
 def _norm(text: str) -> str:
     t = unicodedata.normalize("NFKD", (text or "").lower())
@@ -37,7 +39,7 @@ _GERAL = """👑 MANUAL DO DONO — Douglas, é só perguntar "como faço...?" a
 📊 Vendas 24h: /resumo · testar IA: /ia
 📣 Painel dos divulgadores, só pra ti (total a pagar na semana, ranking de quem mais trouxe cliente novo, quem ainda não escolheu desconto/dinheiro e quem não vendeu): /divulgadores
 📣 Postar no grupo: /postdiario · /tabelahoje · /anuncioiphone
-🎬 Trocar vídeo/arquivo de entrega: manda o arquivo novo aqui no privado
+📦 Aplicativos dos mods (salvar/ver o que falta): /apps — manda o arquivo aqui no privado com a legenda do mod (ex.: drip, athena android); vídeo: legenda + video
 
 ⚠️ Key, Gmail e token só aqui no privado — nunca no grupo.
 💰 Mudar preço ou botão: pede pra Muse subir (não tem comando pra isso)."""
@@ -136,12 +138,16 @@ Anúncio Cry4me: /anunciocry4me
 Anúncio Magic: /anunciomagic
 Se eu disser que o grupo não está salvo: manda /grupoaqui no grupo, no tópico geral, e tenta de novo."""
 
-_VIDEO = """🎬 Trocar o vídeo/arquivo de entrega, Douglas:
-Manda o vídeo novo aqui no meu privado que eu salvo e passo a entregar ele.
-Arquivo (APK/zip) também: manda aqui no privado com o nome certo (KernelSU, DirtyFrag, root-my-android, Zygisk-Next, spooferfixautoban.zip) que eu reconheço e troco.
-Tracex Kernel iPhone: manda aqui no privado o arquivo IPA non-jailbreak (iOS 14 até 27.2.1) com a legenda tracex, que eu salvo e passo a mandar ele junto de toda key Tracex vendida. O arquivo .tipa é só jailbreak, não manda esse.
-Vídeo do Tracex: manda aqui no privado o vídeo de instalação com a legenda tracex video, que eu salvo e passo a mandar ele junto de toda key Tracex vendida (key, aplicativo e vídeo).
-Não manda o app AQUA Menu: ele atualiza toda hora."""
+_VIDEO = """📦 Aplicativos e vídeos de entrega, Douglas:
+Pra salvar o aplicativo de um mod: manda o arquivo aqui no meu privado com a legenda simples do mod. Eu respondo "salvo" e ele passa a ir junto de toda key daquele mod (key, aplicativo, tutorial ARCANJO MOD e vídeo).
+Vídeo de instalação: manda o vídeo com a mesma legenda + video (ex.: drip video).
+Ver o que já está salvo e o que falta: /apps
+Legendas (uma por mod):
+""" + delivery_files.caption_list_text() + """
+Tracex Kernel iPhone: legenda tracex, só o arquivo IPA non-jailbreak (iOS 14 até 27.2.1). O arquivo .tipa é só jailbreak, não manda esse.
+AQUA Menu: legenda aqua. Ele atualiza seguido, então quando sair versão nova manda de novo com a legenda aqua pra trocar.
+Arquivo sem legenda eu tento reconhecer pelo nome (KernelSU, DirtyFrag, AquaTempSU, root-my-android, Zygisk-Next, spooferfixautoban.zip). Vídeo sem legenda continua sendo o da entrega Aqua.
+Mod que ainda não tem aplicativo salvo: o cliente recebe o canal de arquivos e qual arquivo procurar, sem promessa — salva o arquivo aqui que ele passa a receber direto."""
 
 _RESUMO = """📊 Ver como está a loja, Douglas:
 Vendas das últimas 24h + estoque: /resumo
@@ -172,8 +178,9 @@ _TOPICS = (
       "excluir key", "removerultima"), _REMOVER),
     (("postar", "post diario", "postdiario", "tabela", "anuncio",
       "anunciar"), _POSTAR),
-    (("video", "arquivo de entrega", "trocar o arquivo", "apk de entrega"),
-     _VIDEO),
+    (("apps", "aplicativo", "legenda", "arquivo de entrega",
+      "trocar o arquivo", "apk de entrega", "video de instalacao",
+      "video"), _VIDEO),
     (("resumo", "vendas", "quanto vendi", "testar a ia", "testar ia"),
      _RESUMO),
     (("preco", "mudar valor", "trocar valor", "aumentar", "baixar o"),
