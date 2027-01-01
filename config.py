@@ -76,6 +76,11 @@ for _mod_id, _mod_name in IOS_MODS.items():
             "price": _price,
             "ios": True,
             "mod": _mod_id,
+            # EM ATUALIZACAO (ETACHEATS 2026-12-30), mas tem
+            # aplicativo/guia: liberado comprar e guardar a key,
+            # tempo da 1a ativacao. Nao bloquear iPhone.
+            "updating_released": True,
+            "platform": "ios",
         }
 PLANS["certificado"] = {
     "label": "Certificado GBOX/ESIGN (iPhone)",
@@ -99,6 +104,8 @@ for _days, _price in ATHENA_ANDROID_PRICES.items():
         "price": _price,
         "android_sem_root": True,
         "mod": "athena_android",
+        "updating_released": True,  # em atualizacao 2026-12-30, c/ app
+        "platform": "android",
     }
 
 
@@ -120,6 +127,8 @@ OTHER_GAMES = [
     ("wildrift", "League of Legends: Wild Rift"),
     ("mlbb", "Mobile Legends"),
     ("ballpool", "8 Ball Pool"),
+    ("standoff2", "Standoff 2"),
+    ("lastisland", "Last Island of Survival"),
     ("outros", "Outros mods"),
 ]
 # mod_id -> (game, rotulo, plataforma, {dias: (plan_id, preco_brl)})
@@ -159,12 +168,37 @@ OTHER_GAME_MODS = {
     "tracex_codm_ios": ("codm", "Tracex Call of Duty Mobile iOS", "ios",
         {1: ("tracexcodmios1", 16.90), 7: ("tracexcodmios7", 56.90),
          30: ("tracexcodmios30", 113.90)}),
+    # Novos do painel (prints /multipanel 2026-12-29 23:53; Douglas
+    # 2027-01-01 "sobe todos, nao deixe nenhum de fora"). Preco pelo
+    # padrao ja aprovado custo x ~2 terminando ,90, igual ao de mod
+    # com o MESMO custo ja no bot (King iOS = KingMod Android;
+    # ContraHax Android = ContraHax iPhone; Ultima Standoff2 =
+    # Athena Rust). Status Undetected no ETACHEATS conferido
+    # 2026-12-30. IDs no mapa em multipanel_api.py.
+    "king_pubg_ios": ("pubg", "King PUBG iPhone", "ios",
+        {1: ("kingpubgios1", 22.90), 7: ("kingpubgios7", 68.90),
+         30: ("kingpubgios30", 182.90)}),
+    "contrahax_pubg_android": ("pubg", "ContraHax PUBG Android", "android",
+        {1: ("contrahaxpubgandroid1", 11.90),
+         7: ("contrahaxpubgandroid7", 45.90),
+         30: ("contrahaxpubgandroid30", 90.90)}),
+    "ultima_standoff2_ios": ("standoff2", "Ultima Standoff 2 iPhone", "ios",
+        {1: ("ultimastandoff2ios1", 16.90),
+         7: ("ultimastandoff2ios7", 56.90),
+         30: ("ultimastandoff2ios30", 113.90)}),
+    # Visiveis SEM preco/Pix (planos vazios): sem preco, duracao ou
+    # mapeamento confirmado nao se inventa valor. Liberar so depois
+    # que Douglas aprovar preco e confirmar ID/duracao no painel.
+    "jarvis_standoff2_android": ("standoff2", "Jarvis Standoff 2 Android", "android", {}),
+    "lebro_oxide_android": ("oxide", "Lebro Oxide Android", "android", {}),
+    "athena_lastisland_ios": ("lastisland", "Athena Last Island iPhone", "ios", {}),
+    "drip_wireplus_ff_ios": ("freefire", "Drip Wire+ Free Fire iPhone", "ios", {}),
     # TRACEX OXIDE KERNEL iPhone (Douglas aprovou 2026-12-29 23:59;
     # IDs/custos do /multipanel dele 23:53: #264 US$0.99 estoque 9,
     # #265 US$4.95 estoque 5, #266 US$9.90 estoque 9). Status
     # Undetected conferido 2026-12-29 21:22; guia de instalacao
     # disponivel. Certificado GBOX/ESIGN vendido separado.
-    "tracex_kernel_oxide_ios": ("oxide", "Tracex Kernel Oxide iPhone", "ios",
+ "tracex_kernel_oxide_ios": ("oxide", "Tracex Kernel Oxide iPhone", "ios",
         {1: ("tracexkerneloxideios1", 11.90),
          7: ("tracexkerneloxideios7", 54.90),
          30: ("tracexkerneloxideios30", 99.90)}),
@@ -199,7 +233,7 @@ CATALOG_MODS = {
  "gbd_cod_android": ("codm","GBD Call of Duty Mobile Android","android",{1:("gbdcodandroid1",33.90),7:("gbdcodandroid7",73.90),30:("gbdcodandroid30",159.90)},"Mod de Call of Duty Mobile para Android."),
  "cloud_cod_ios": ("codm","Cloud Call of Duty Mobile iPhone","ios",{1:("cloudcodios1",22.90),7:("cloudcodios7",68.90),30:("cloudcodios30",136.90)},"Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
  "contrahax_pubg_ios": ("pubg","ContraHax PUBG iPhone","ios",{1:("contrahaxpubgios1",11.90),7:("contrahaxpubgios7",45.90),30:("contrahaxpubgios30",90.90)},"Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
- "dolphin_pubg_ios": ("pubg","Dolphin PUBG iPhone","ios",{7:("dolphinpubgios7",45.90),30:("dolphinpubgios30",90.90)},"Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
+ "dolphin_pubg_ios": ("pubg","Dolphin PUBG iPhone","ios",{1:("dolphinpubgios1",11.90),7:("dolphinpubgios7",45.90),30:("dolphinpubgios30",90.90)},"Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
  "shield_pubg_android": ("pubg","Shield Zero Trace PUBG Android","android",{1:("shieldpubgandroid1",22.90),7:("shieldpubgandroid7",68.90),30:("shieldpubgandroid30",113.90)},"Mod de PUBG Mobile para Android."),
  "sapphire_counterflame_ios": ("counterflame","Sapphire Counterflame iPhone","ios",{1:("sapphirecounterflameios1",22.90),7:("sapphirecounterflameios7",90.90),30:("sapphirecounterflameios30",182.90)},"Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado."),
  "tracex_arena_ios": ("arena","Tracex Arena Breakout iPhone","ios",{1:("tracexarena ios1".replace(" ",""),16.90),7:("tracexarenaios7",56.90),30:("tracexarenaios30",113.90)},"Mod de Arena Breakout para iPhone. Certificado GBOX/ESIGN vendido separado."),
@@ -229,18 +263,47 @@ MOD_DESCRIPTIONS.update({
  "tracex_deltaforce_ios": "Mod de Delta Force Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_counterflame_ios": "Mod de Counterflame Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_codm_ios": "Mod de Call of Duty Mobile para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "king_pubg_ios": "Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
+ "contrahax_pubg_android": "Mod de PUBG Mobile para Android.",
+ "ultima_standoff2_ios": "Mod de Standoff 2 para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
+ "jarvis_standoff2_android": "Mod de Standoff 2 para Android.",
+ "lebro_oxide_android": "Mod de Oxide para Android.",
+ "athena_lastisland_ios": "Mod de Last Island of Survival para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "drip_wireplus_ff_ios": "Mod de Free Fire para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "king_pubg_ios": "Mod de PUBG Mobile para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
+ "contrahax_pubg_android": "Mod de PUBG Mobile para Android.",
+ "ultima_standoff2_ios": "Mod de Standoff 2 para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
+ "jarvis_standoff2_android": "Mod de Standoff 2 para Android.",
+ "lebro_oxide_android": "Mod de Oxide para Android.",
+ "athena_lastisland_ios": "Mod de Last Island of Survival para iPhone. Certificado GBOX/ESIGN vendido separado.",
+ "drip_wireplus_ff_ios": "Mod de Free Fire para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "tracex_kernel_oxide_ios": "Mod de Oxide para iPhone que roda por cima do jogo original (versão oficial que você já tem). Funções: aimbot, bullet track, ESP de inimigo, ESP de item, câmera livre e seção de idioma. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
 })
 # Liberados p/ venda mesmo em atualizacao (Douglas, 2026-12-29):
 # so os que TEM aplicativo/guia de instalacao disponivel. Cliente
 # compra e guarda a key; tempo conta da 1a ativacao no app.
 # Sem aplicativo/guia continua bloqueado (updating=True, sem Pix).
-RELEASED_UPDATING_MODS = {
-    "athena_rust_ios",        # Athena Rust Mobile iPhone
-    "drip_modapk_ff_android", # Drip Client Free Fire Android (ModApk)
-    "aimx_ballpool_android",  # Aim-X 8 Ball Pool Android
+RELEASED_UPDATING_MODS = set()
+# Voltaram a funcionar (Undetected no ETACHEATS, conferido
+# 2026-12-30): nao mostrar mais "em atualizacao" pra nao confundir
+# comprador novo. Venda segue com gate de estoque/saldo do
+# fornecedor; sem estoque nao gera Pix.
+WORKING_CATALOG_MODS = {
+    "athena_rust_ios", "drip_modapk_ff_android",
+    "aimx_ballpool_android", "wizard_ballpool_ios",
+    "dolphin_pubg_ios", "thebest_mlbb_android",
+    "thebest_mlbb_root_android",
 }
-UPDATING_MODS = set(CATALOG_MODS) - RELEASED_UPDATING_MODS
+UPDATING_MODS = (set(CATALOG_MODS) - RELEASED_UPDATING_MODS
+                 - WORKING_CATALOG_MODS)
+# Visivel no menu, SEM preco e SEM Pix (falta preco/duracao/ID
+# confirmado). Texto simples pro comprador novo entender.
+VISIBLE_ONLY_MODS = {
+    "jarvis_standoff2_android": "🔧 Este mod ainda não está à venda aqui: falta confirmar a duração da key e o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+    "lebro_oxide_android": "🔧 ESTE MOD ESTÁ EM ATUALIZAÇÃO no momento e NÃO dá para comprar agora. Nenhum Pix é gerado. Assim que voltar, ele libera aqui no bot. Enquanto isso, escolha outro mod da lista.",
+    "athena_lastisland_ios": "🔧 Este mod ainda não está à venda aqui: falta confirmar o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+    "drip_wireplus_ff_ios": "🔧 Este mod ainda não está à venda aqui: falta confirmar o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+}
 
 OTHER_GAME_PLAN_IDS = []
 for _mod_id, (_game, _label, _platform, _plans) in OTHER_GAME_MODS.items():
