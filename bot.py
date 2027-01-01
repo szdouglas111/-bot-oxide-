@@ -45,7 +45,7 @@ from config import (ADMIN_TELEGRAM_ID, PLANS, REFERRAL_NOTE,
                     RESELLER_PACKAGE_LABEL, RESELLER_PACKAGE_PLAN_ID,
                     RESELLER_PACKAGE_PLANS, RESELLER_PACKAGE_PRICE,
                     IOS_MODS, OTHER_GAMES, OTHER_GAME_MODS, MOD_DESCRIPTIONS,
-                    PLAN_DISPLAY_NAMES, RESELLER_PRICES, is_admin,
+                    PLAN_DISPLAY_NAMES, RESELLER_PRICES, VISIBLE_ONLY_MODS, is_admin,
                     resolve_plan_id,
                     validate_config)
 from payments import create_pix_payment, extract_pix_data
@@ -123,6 +123,22 @@ def _back_main_row(back_callback: str):
             InlineKeyboardButton("🏠 Menu principal", callback_data="back_start")]
 
 
+def _mod_status_suffix(mod_id: str) -> str:
+    """Rotulo de status no botao: comprador novo ve de cara se o
+    mod esta em atualizacao (bloqueado ou liberado p/ guardar key)."""
+    if mod_id in VISIBLE_ONLY_MODS:
+        return (" — 🔧 EM ATUALIZAÇÃO"
+                if "EM ATUALIZAÇÃO" in VISIBLE_ONLY_MODS[mod_id]
+                else " — em breve")
+    plans = OTHER_GAME_MODS.get(mod_id, (None,) * 4)[3] or {}
+    if any(PLANS[pid].get("updating") for pid, _ in plans.values()):
+        return " — 🔧 EM ATUALIZAÇÃO"
+    if any(PLANS[pid].get("updating_released")
+           for pid, _ in plans.values()):
+        return " — 🔧 em atualização (pode guardar a key)"
+    return ""
+
+
 def android_keyboard() -> InlineKeyboardMarkup:
     """Seção Android: só produto Android (Aqua root, Athena sem
     root e outros jogos Android). Nada de iPhone aqui."""
@@ -132,21 +148,24 @@ def android_keyboard() -> InlineKeyboardMarkup:
             callback_data="aqua_menu",
             api_kwargs={"style": "success"})],
         [InlineKeyboardButton(
-            "🤖 ATHENA OXIDE Android — SEM ROOT",
+            "🤖 ATHENA OXIDE Android — SEM ROOT — 🔧 em atualização (pode guardar a key)",
             callback_data="athena_android_menu",
             api_kwargs={"style": "success"})],
         [InlineKeyboardButton(
-            "🔥 CRY4ME OXIDE Android — em atualização",
+            "🔥 CRY4ME OXIDE Android — 🔧 EM ATUALIZAÇÃO",
             callback_data="og_mod:cry4me_oxide_android")],
         [InlineKeyboardButton(
-            "✨ MAGIC OXIDE Android — em atualização",
+            "✨ MAGIC OXIDE Android — 🔧 EM ATUALIZAÇÃO",
             callback_data="og_mod:magic_oxide_android")],
         [InlineKeyboardButton(
-            "⚡ ETACHEAT OXIDE Android — em atualização",
+            "⚡ ETACHEAT OXIDE Android — 🔧 EM ATUALIZAÇÃO",
             callback_data="og_mod:etacheat_oxide_android")],
         [InlineKeyboardButton(
-            "🌪️ VIENTO OXIDE Android — em atualização",
+            "🌪️ VIENTO OXIDE Android — 🔧 EM ATUALIZAÇÃO",
             callback_data="og_mod:viento_oxide_android")],
+        [InlineKeyboardButton(
+            "🦁 LEBRO OXIDE Android — 🔧 EM ATUALIZAÇÃO",
+            callback_data="og_mod:lebro_oxide_android")],
         [InlineKeyboardButton(
             "🎮 Outros jogos — Android",
             callback_data="og_menu:android",
@@ -166,8 +185,7 @@ def ios_keyboard() -> InlineKeyboardMarkup:
     buttons = []
     for mod_id, mod_name in IOS_MODS.items():
         buttons.append([InlineKeyboardButton(
-            f"🍎 {mod_name} OXIDE iOS", callback_data=f"ios_mod:{mod_id}",
-            api_kwargs={"style": "success"})])
+            f"🍎 {mod_name} OXIDE iOS — 🔧 em atualização (pode guardar a key)", callback_data=f"ios_mod:{mod_id}")])
     buttons.append([InlineKeyboardButton(
         "🍎 TRACEX KERNEL OXIDE iOS",
         callback_data="og_mod:tracex_kernel_oxide_ios",
@@ -177,10 +195,10 @@ def ios_keyboard() -> InlineKeyboardMarkup:
         f"🔐 Certificado GBOX/ESIGN · R$ {price}",
         callback_data="plan:certificado",
         api_kwargs={"style": "success"})])
-    for _mid, _lbl in (("sapphire_oxide_ios", "💎 SAPPHIRE OXIDE iPhone — em atualização"),
-                       ("tracex_oxide_ios", "🎯 TRACEX OXIDE iPhone — em atualização"),
-                       ("jarvis_oxide_ios", "🛡️ JARVIS OXIDE iPhone — em atualização"),
-                       ("aq_oxide_ios", "🔷 AQ OXIDE iPhone — em atualização")):
+    for _mid, _lbl in (("sapphire_oxide_ios", "💎 SAPPHIRE OXIDE iPhone — 🔧 EM ATUALIZAÇÃO"),
+                       ("tracex_oxide_ios", "🎯 TRACEX OXIDE iPhone — 🔧 EM ATUALIZAÇÃO"),
+                       ("jarvis_oxide_ios", "🛡️ JARVIS OXIDE iPhone — 🔧 EM ATUALIZAÇÃO"),
+                       ("aq_oxide_ios", "🔷 AQ OXIDE iPhone — 🔧 EM ATUALIZAÇÃO")):
         buttons.append([InlineKeyboardButton(
             _lbl, callback_data=f"og_mod:{_mid}")])
     buttons.append([InlineKeyboardButton(
@@ -198,9 +216,8 @@ def ios_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
         p = PLANS[plan_id]
         price = f"{p['price']:.2f}".replace(".", ",")
         buttons.append([InlineKeyboardButton(
-            f"🍎 {IOS_MODS[mod_id]} — Acesso {p['duration']} · R$ {price}",
-            callback_data=f"plan:{plan_id}",
-            api_kwargs={"style": "success"})])
+            f"🍎 {IOS_MODS[mod_id]} — {p['duration']} · R$ {price} · 🔧 em atualização",
+            callback_data=f"plan:{plan_id}")])
     buttons.append(_back_main_row("ios_menu"))
     return InlineKeyboardMarkup(buttons)
 
@@ -212,9 +229,8 @@ def athena_android_keyboard() -> InlineKeyboardMarkup:
         p = PLANS[plan_id]
         price = f"{p['price']:.2f}".replace(".", ",")
         buttons.append([InlineKeyboardButton(
-            f"🤖 ATHENA — Acesso {p['duration']} · R$ {price}",
-            callback_data=f"plan:{plan_id}",
-            api_kwargs={"style": "success"})])
+            f"🤖 ATHENA — {p['duration']} · R$ {price} · 🔧 em atualização",
+            callback_data=f"plan:{plan_id}")])
     buttons.append(_back_main_row("platform_android"))
     return InlineKeyboardMarkup(buttons)
 
@@ -280,9 +296,11 @@ def other_game_mods_keyboard(game_id: str,
         if platform in ("android", "ios") and plat != platform:
             continue  # Android nunca vê mod iPhone e vice-versa
         icon = "🍎" if plat == "ios" else "🤖"
+        suffix = _mod_status_suffix(mod_id)
+        kwargs = {} if suffix else {"api_kwargs": {"style": "success"}}
         buttons.append([InlineKeyboardButton(
-            f"{icon} {label}", callback_data=f"og_mod:{mod_id}",
-            api_kwargs={"style": "success"})])
+            f"{icon} {label}{suffix}", callback_data=f"og_mod:{mod_id}",
+            **kwargs)])
     back = f"og_menu:{platform}" if platform in ("android", "ios") else "og_menu"
     buttons.append(_back_main_row(back))
     return InlineKeyboardMarkup(buttons)
@@ -295,10 +313,13 @@ def other_game_mod_keyboard(mod_id: str) -> InlineKeyboardMarkup:
         plan_id, _price = plans[days]
         plan = PLANS[plan_id]
         price = f"{plan['price']:.2f}".replace(".", ",")
+        tag = (" · 🔧 EM ATUALIZAÇÃO" if plan.get("updating") else
+               " · 🔧 em atualização" if plan.get("updating_released")
+               else "")
+        kwargs = {} if tag else {"api_kwargs": {"style": "success"}}
         buttons.append([InlineKeyboardButton(
-            f"🎮 {label} — Acesso {plan['duration']} · R$ {price}",
-            callback_data=f"plan:{plan_id}",
-            api_kwargs={"style": "success"})])
+            f"🎮 {label} — {plan['duration']} · R$ {price}{tag}",
+            callback_data=f"plan:{plan_id}", **kwargs)])
     updating = any(PLANS[p].get("updating") for p, _ in plans.values())
     if platform == "ios" and not updating:
         cert_price = f"{PLANS['certificado']['price']:.2f}".replace(".", ",")
@@ -322,11 +343,18 @@ def other_game_mod_text(mod_id: str) -> str:
     crumb = "🍎 iPhone" if platform == "ios" else "🤖 Android"
     updating = any(PLANS[p].get("updating") for p, _ in plans.values())
     desc = MOD_DESCRIPTIONS.get(mod_id, "")
-    lines = [f"{crumb} › {game_name} › {label}",
-             "Passo 3 de 3: escolha os dias", ""]
+    step = ("Passo 3 de 3" if mod_id in VISIBLE_ONLY_MODS
+            else "Passo 3 de 3: escolha os dias")
+    lines = [f"{crumb} › {game_name} › {label}", step, ""]
     if desc:
         lines += [desc, ""]
-    lines += [prices, ""]
+    if prices:
+        lines += [prices, ""]
+    if mod_id in VISIBLE_ONLY_MODS:
+        lines.append(VISIBLE_ONLY_MODS[mod_id])
+        lines.append("⚠️ Nenhum mod é 100% seguro: não garantimos que "
+                     "não dá ban.")
+        return "\n".join(lines)
     released = any(PLANS[p].get("updating_released")
                    for p, _ in plans.values())
     if updating:
@@ -364,10 +392,11 @@ def other_game_mod_text(mod_id: str) -> str:
 
 ANDROID_MENU_TEXT = (
     "🤖 Android\nPasso 2 de 3: escolha o mod ou jogo\n\n"
-    "Só hacks para Android aqui. Escolha:\n"
+    "Só hacks para Android aqui. Toque no mod que você quer:\n"
+    "✅ sem aviso = funcionando · 🔧 em atualização = leia o aviso antes de comprar\n"
     "🔑 AQUA Oxide — COM ROOT\n"
-    "🤖 ATHENA Oxide — SEM ROOT\n"
-    "🔥 Cry4me / ✨ Magic / ⚡ Etacheat / 🌪️ Viento Oxide — em atualização\n"
+    "🤖 ATHENA Oxide — SEM ROOT — 🔧 em atualização (dá pra comprar e guardar a key)\n"
+    "🔥 Cry4me / ✨ Magic / ⚡ Etacheat / 🌪️ Viento / 🦁 Lebro Oxide — 🔧 EM ATUALIZAÇÃO (não dá pra comprar agora)\n"
     "🎮 Outros jogos Android (PUBG, Free Fire, COD e mais)\n\n"
     "Pagamento via Pix e entrega automática aqui no bot.\n"
     "⚠️ Nenhum mod é 100% seguro: não garantimos que não dá ban.")
@@ -385,6 +414,7 @@ AQUA_MENU_TEXT = (
 ATHENA_ANDROID_MENU_TEXT = (
     "🤖 Android › Athena sem root\nPasso 3 de 3: escolha os dias\n\n"
     "Sem root e sem desbloquear o bootloader.\n"
+    "🔧 ATENÇÃO: este mod está EM ATUALIZAÇÃO. Dá pra comprar agora e guardar a key até ele voltar; o tempo só conta da primeira ativação no aplicativo. Sem data de volta prometida.\n"
     "Preço de lançamento:\n"
     "1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
@@ -397,11 +427,11 @@ ATHENA_ANDROID_MENU_TEXT = (
 IOS_MENU_TEXT = (
     "🍎 iPhone\nPasso 2 de 3: escolha o mod ou jogo\n\n"
     "Só hacks para iPhone aqui. Escolha o produto:\n"
-    "Mods Oxide iOS: 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
+    "ATHENA e ULTIMA Oxide iOS — 🔧 em atualização (dá pra comprar e guardar a key; tempo da 1ª ativação): 1 dia R$ 14,90 · 7 dias R$ 54,90 · 30 dias R$ 99,90\n"
     "🍎 Tracex Kernel Oxide iOS (NOVO): 1 dia R$ 11,90 · "
     "7 dias R$ 54,90 · 30 dias R$ 99,90\n"
     "Certificado GBOX/ESIGN: R$ 29,90\n"
-    "💎 Sapphire / 🎯 Tracex / 🛡️ Jarvis / 🔷 AQ Oxide — em atualização\n"
+    "💎 Sapphire / 🎯 Tracex / 🛡️ Jarvis / 🔷 AQ Oxide — 🔧 EM ATUALIZAÇÃO (não dá pra comprar agora)\n"
     "🎮 Outros jogos iPhone no botão abaixo.\n\n"
     "Pagamento via Pix e entrega automática aqui no bot. "
     "A instalação no iPhone usa certificado GBOX/ESIGN; "
@@ -998,7 +1028,7 @@ def _confirm_text(user_id: int, plan_id: str, plan: dict) -> str:
            "primeira vez no aplicativo. Não prometemos data de "
            "volta nem garantia contra ban."
            + (" Certificado GBOX/ESIGN é vendido separado."
-              if plan.get("platform") == "ios" else "")
+              if plan.get("platform") == "ios" or plan.get("ios") else "")
            if plan.get("updating_released") else "")
         + "\n\nTocando em Confirmar, eu gero o Pix. "
           "A key chega aqui automaticamente depois do pagamento.")
@@ -1262,13 +1292,17 @@ async def on_plan_chosen(update: Update, context: ContextTypes.DEFAULT_TYPE) -> 
             await query.message.reply_text("Mod não encontrado. Use /iphone.")
             return
         warning = (
-            "\n⚠️ Funciona nos aparelhos com iOS abaixo do 27. "
+            "\n🔧 ATENÇÃO: este mod está EM ATUALIZAÇÃO. Dá pra "
+            "comprar agora e guardar a key até ele voltar; o tempo "
+            "só conta da primeira ativação no aplicativo. Sem data "
+            "de volta prometida."
+            + ("\n⚠️ Funciona nos aparelhos com iOS abaixo do 27. "
             "Antes de comprar, confere tua versão em "
             "Ajustes > Geral > Sobre. Sem garantia contra ban."
             if mod_id == "athena" else
             "\n⚠️ Certificado GBOX/ESIGN vendido separado. "
             "Use conta nova criada pelo software, nunca entre "
-            "pelo cliente original. Sem garantia contra ban.")
+            "pelo cliente original. Sem garantia contra ban."))
         await query.message.reply_text(
             f"🍎 iPhone › {IOS_MODS[mod_id]}\n"
             "Passo 3 de 3: escolha os dias\n"
