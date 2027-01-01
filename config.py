@@ -189,7 +189,20 @@ OTHER_GAME_MODS = {
     # Visiveis SEM preco/Pix (planos vazios): sem preco, duracao ou
     # mapeamento confirmado nao se inventa valor. Liberar so depois
     # que Douglas aprovar preco e confirmar ID/duracao no painel.
-    "jarvis_standoff2_android": ("standoff2", "Jarvis Standoff 2 Android", "android", {}),
+    # Jarvis Standoff 2 Android LIBERADO p/ venda (Douglas aprovou
+    # 2027-01-01; painel #263 DAY US$1.46, #270 WEEK US$4.85,
+    # #271 2WEEK US$9.70). Preco padrao Athena/Ultima (mesmo custo).
+    "jarvis_standoff2_android": ("standoff2", "Jarvis Standoff 2 Android", "android",
+        {1: ("jarvisstandoff2android1", 14.90),
+         7: ("jarvisstandoff2android7", 54.90),
+         15: ("jarvisstandoff2android15", 99.90)}),
+    # Titan/Anubis visiveis "em breve" SEM preco/Pix (Douglas
+    # 2027-01-01): Titan Root/Nonroot painel #275-278 sem estoque,
+    # jogo/status nao confirmados pelo fornecedor; Anubis iOS
+    # #272-274 sem estoque e jogo desconhecido. Nao inventar preco.
+    "titan_pubg_android_nonroot": ("pubg", "Titan PUBG Android SEM ROOT", "android", {}),
+    "titan_pubg_android_root": ("pubg", "Titan PUBG Android COM ROOT", "android", {}),
+    "anubis_ios": ("outros", "Anubis iPhone", "ios", {}),
     "lebro_oxide_android": ("oxide", "Lebro Oxide Android", "android", {}),
     "athena_lastisland_ios": ("lastisland", "Athena Last Island iPhone", "ios", {}),
     "drip_wireplus_ff_ios": ("freefire", "Drip Wire+ Free Fire iPhone", "ios", {}),
@@ -267,6 +280,9 @@ MOD_DESCRIPTIONS.update({
  "contrahax_pubg_android": "Mod de PUBG Mobile para Android.",
  "ultima_standoff2_ios": "Mod de Standoff 2 para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
  "jarvis_standoff2_android": "Mod de Standoff 2 para Android.",
+ "titan_pubg_android_nonroot": "Mod de PUBG Mobile para Android SEM ROOT.",
+ "titan_pubg_android_root": "Mod de PUBG Mobile para Android COM ROOT.",
+ "anubis_ios": "Mod para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "lebro_oxide_android": "Mod de Oxide para Android.",
  "athena_lastisland_ios": "Mod de Last Island of Survival para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "drip_wireplus_ff_ios": "Mod de Free Fire para iPhone. Certificado GBOX/ESIGN vendido separado.",
@@ -274,6 +290,9 @@ MOD_DESCRIPTIONS.update({
  "contrahax_pubg_android": "Mod de PUBG Mobile para Android.",
  "ultima_standoff2_ios": "Mod de Standoff 2 para iPhone. Certificado GBOX/ESIGN vendido separado, sem jailbreak.",
  "jarvis_standoff2_android": "Mod de Standoff 2 para Android.",
+ "titan_pubg_android_nonroot": "Mod de PUBG Mobile para Android SEM ROOT.",
+ "titan_pubg_android_root": "Mod de PUBG Mobile para Android COM ROOT.",
+ "anubis_ios": "Mod para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "lebro_oxide_android": "Mod de Oxide para Android.",
  "athena_lastisland_ios": "Mod de Last Island of Survival para iPhone. Certificado GBOX/ESIGN vendido separado.",
  "drip_wireplus_ff_ios": "Mod de Free Fire para iPhone. Certificado GBOX/ESIGN vendido separado.",
@@ -299,7 +318,9 @@ UPDATING_MODS = (set(CATALOG_MODS) - RELEASED_UPDATING_MODS
 # Visivel no menu, SEM preco e SEM Pix (falta preco/duracao/ID
 # confirmado). Texto simples pro comprador novo entender.
 VISIBLE_ONLY_MODS = {
-    "jarvis_standoff2_android": "🔧 Este mod ainda não está à venda aqui: falta confirmar a duração da key e o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+    "titan_pubg_android_nonroot": "🔧 Este mod ainda não está à venda aqui, está em breve. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+    "titan_pubg_android_root": "🔧 Este mod ainda não está à venda aqui, está em breve. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
+    "anubis_ios": "🔧 Este mod ainda não está à venda aqui, está em breve. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
     "lebro_oxide_android": "🔧 ESTE MOD ESTÁ EM ATUALIZAÇÃO no momento e NÃO dá para comprar agora. Nenhum Pix é gerado. Assim que voltar, ele libera aqui no bot. Enquanto isso, escolha outro mod da lista.",
     "athena_lastisland_ios": "🔧 Este mod ainda não está à venda aqui: falta confirmar o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
     "drip_wireplus_ff_ios": "🔧 Este mod ainda não está à venda aqui: falta confirmar o preço. Nenhum Pix é gerado. Fale com o suporte no grupo oficial ou escolha outro mod da lista.",
