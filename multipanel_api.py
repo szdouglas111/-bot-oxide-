@@ -110,6 +110,58 @@ DEFAULT_PRODUCT_MAP = {
     # 23:53). EM ATUALIZACAO e bloqueado no catalogo: o mapa fica
     # pronto, mas nenhum Pix e gerado enquanto updating=True.
     "vientoandroid1": 230,
+    # Novos 2027-01-01 (Douglas: subir todos do painel; IDs/custos
+    # dos prints /multipanel 2026-12-29 23:53). Funcionando
+    # (Undetected 2026-12-30): King iOS, ContraHax Android, Ultima
+    # Standoff2 iOS, Dolphin/Wizard/The Best. Bloqueados em
+    # atualizacao: mapa pronto, mas updating=True nao gera Pix.
+    "kingpubgios1": 19, "kingpubgios7": 20, "kingpubgios30": 21,
+    "contrahaxpubgandroid1": 81, "contrahaxpubgandroid7": 82,
+    "contrahaxpubgandroid30": 83,
+    "ultimastandoff2ios1": 267, "ultimastandoff2ios7": 268,
+    "ultimastandoff2ios30": 269,
+    "dolphinpubgios1": 219, "dolphinpubgios7": 220,
+    "dolphinpubgios30": 221,
+    "wizardballpoolios1": 106, "wizardballpoolios7": 107,
+    "wizardballpoolios30": 108,
+    "thebestmlbbandroid1": 72, "thebestmlbbandroid7": 73,
+    "thebestmlbbandroid30": 74,
+    "thebestmlbbroot1": 75, "thebestmlbbroot7": 76,
+    "thebestmlbbroot30": 77,
+    "cry4meandroid1": 176, "cry4meandroid7": 177,
+    "cry4meandroid30": 178,
+    "magicandroid1": 189, "magicandroid7": 190, "magicandroid14": 191,
+    "etacheatandroid1": 224, "etacheatandroid7": 225,
+    "etacheatandroid30": 226,
+    "sapphireios1": 204, "sapphireios7": 205, "sapphireios30": 206,
+    "jarvisios1": 244, "jarvisios7": 245, "jarvisios30": 246,
+    "aqoxideios1": 91, "aqoxideios7": 92, "aqoxideios30": 93,
+    "dripwireffandroid1": 160, "dripwireffandroid7": 161,
+    "ultimaffios1": 250, "ultimaffios7": 251, "ultimaffios30": 252,
+    "gbdcodandroid1": 147, "gbdcodandroid7": 148,
+    "gbdcodandroid30": 149,
+    "cloudcodios1": 101, "cloudcodios7": 102, "cloudcodios30": 103,
+    "contrahaxpubgios1": 167, "contrahaxpubgios7": 168,
+    "contrahaxpubgios30": 169,
+    "shieldpubgandroid1": 31, "shieldpubgandroid7": 32,
+    "shieldpubgandroid30": 33,
+    "sapphirecounterflameios1": 241, "sapphirecounterflameios7": 242,
+    "sapphirecounterflameios30": 243,
+    "tracexarenaios1": 234, "tracexarenaios7": 235,
+    "tracexarenaios30": 236,
+    "tracexwildriftios1": 231, "tracexwildriftios7": 232,
+    "tracexwildriftios30": 233,
+    "trynwildriftandroid1": 213, "trynwildriftandroid7": 214,
+    "trynwildriftandroid30": 215,
+    "trynwildriftios1": 216, "trynwildriftios7": 217,
+    "trynwildriftios30": 218,
+    "starios1": 227, "starios7": 228, "starios30": 229,
+    "hkernelandroid1": 63, "hkernelandroid7": 64,
+    "hkernelandroid30": 65,
+    "kernelcheatandroid1": 66, "kernelcheatandroid7": 67,
+    "kernelcheatandroid30": 68,
+    "kernelcheatproandroid1": 69, "kernelcheatproandroid7": 70,
+    "kernelcheatproandroid30": 71,
 }
 
 
