@@ -1992,56 +1992,93 @@ async def addkey_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None
 
 async def delivery_file_cmd(update: Update,
                             context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Admin envia APK/vídeo no privado; guardamos o file_id p/ entrega."""
-    if not is_admin(update.effective_user.id):
+    """Admin manda aplicativo/video no privado com legenda simples
+    (ex.: "athena android", "drip", "tracex video"); guardamos o
+    file_id e ele passa a ir junto de toda key daquele mod.
+    Sem legenda, tenta reconhecer pelo nome do arquivo (Aqua)."""
+    if not update.effective_user or not is_admin(update.effective_user.id):
         return
     msg = update.message
-    caption = (msg.caption or "").lower()
-    if msg.video:
-        # Video do Tracex: legenda "tracex video" salva no slot
-        # separado do Tracex (entregue so na compra Tracex Kernel).
-        # Video sem essa legenda continua sendo o da entrega Aqua.
-        if "tracex" in caption:
-            slot = delivery_files.TRACEX_VIDEO_SLOT
-        else:
-            slot = "video"
-        delivery_files.save_slot(slot, msg.video.file_id, "video")
-    elif msg.document and "tracex" in caption and "video" in caption \
-            and (msg.document.file_name or "").lower().endswith(
-                (".mp4", ".mov")):
-        slot = delivery_files.TRACEX_VIDEO_SLOT
-        delivery_files.save_slot(slot, msg.document.file_id, "video")
-    elif msg.document:
-        file_name = msg.document.file_name or ""
+    if not msg or msg.chat.type != "private":
+        return
+    caption = msg.caption or ""
+    slot, info = delivery_files.slot_for_caption(caption)
+    if slot == "?":
+        await msg.reply_text(
+            "Qual é esse, Douglas? Manda de novo com a legenda "
+            f"completa: {info}.\nLista completa: /apps")
+        return
+    file_name = (msg.document.file_name or "") if msg.document else ""
+    if file_name.lower().endswith(".tipa"):
+        await msg.reply_text(
+            "Esse arquivo .tipa é só pra aparelho com jailbreak, "
+            "Douglas — não salvo ele pra entrega, pra não mandar "
+            "o arquivo errado pro cliente comum. Manda o IPA "
+            "non-jailbreak com a legenda do mod (ex.: tracex).")
+        return
+    is_video_file = bool(msg.video) or file_name.lower().endswith(
+        (".mp4", ".mov", ".mkv"))
+    if not slot and msg.document and not is_video_file:
         slot = delivery_files.slot_for_name(file_name)
-        # Tracex Kernel: legenda "tracex" tambem identifica o IPA
-        # non-jailbreak, mesmo se o nome do arquivo vier diferente.
-        # O .tipa (jailbreak) nunca entra: cliente comum nao usa.
-        if not slot and "tracex" in (msg.caption or "").lower() \
-                and file_name.lower().endswith(".ipa"):
-            slot = delivery_files.TRACEX_SLOT
-        if not slot:
-            await msg.reply_text(
-                "Não reconheci esse arquivo. Envie KernelSU, DirtyFrag, "
-                "root-my-android, o vídeo de instalação, o Zygisk-Next, "
-                "o spooferfixautoban.zip ou o IPA non-jailbreak do "
-                "Tracex Kernel (com a legenda tracex) ou o vídeo de "
-                "instalação do Tracex (com a legenda tracex video). "
-                "O arquivo .tipa "
-                "é só jailbreak e não entra na entrega.")
-            return
-        delivery_files.save_slot(slot, msg.document.file_id, "document")
+        info = False
+    if not slot and is_video_file and not caption.strip():
+        slot, info = "video", True  # video sem legenda = Aqua (antes)
+    if not slot:
+        await msg.reply_text(
+            "Não reconheci esse arquivo, Douglas. Manda ele de "
+            "novo aqui no privado com a legenda do mod, assim:\n"
+            "athena android · athena ios · ultima ios · drip · "
+            "aimx · tracex\n"
+            "Vídeo de instalação: mesma legenda + video "
+            "(ex.: drip video).\n"
+            "Lista completa do que já está salvo e do que falta: "
+            "/apps")
+        return
+    if is_video_file and not info:
+        await msg.reply_text(
+            "Isso é um vídeo, Douglas. Se é o vídeo de instalação "
+            "desse mod, manda de novo com a legenda + video "
+            "(ex.: drip video). Não salvei como aplicativo.")
+        return
+    if msg.video:
+        delivery_files.save_slot(slot, msg.video.file_id, "video")
+    elif msg.document:
+        delivery_files.save_slot(
+            slot, msg.document.file_id,
+            "video" if info else "document")
     else:
         return
-    done = ", ".join(
-        delivery_files.LABELS[s]
-        for s in delivery_files.configured_slots(
-            delivery_files.SLOTS + delivery_files.SPOOFER_SLOTS
-            + [delivery_files.TRACEX_SLOT,
-               delivery_files.TRACEX_VIDEO_SLOT]))
+    data = delivery_files.load()
+    saved = sum(1 for m in delivery_files.MOD_APPS
+                if data.get(delivery_files.app_slot(m), {})
+                .get("file_id"))
     await msg.reply_text(
-        f"✅ {delivery_files.LABELS[slot]} salvo para entrega automática.\n"
-        f"Já configurados: {done}")
+        f"✅ {delivery_files.label_for_slot(slot)} salvo pra "
+        "entrega automática junto da key.\n"
+        f"Aplicativos de mod salvos: {saved} de "
+        f"{len(delivery_files.MOD_APPS)}. Ver o que falta: /apps")
+
+
+async def apps_cmd(update: Update,
+                   context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/apps: dono ve quais aplicativos ja estao salvos no bot
+    (cliente recebe o arquivo) e quais faltam (cliente recebe so
+    o canal de arquivos). So Douglas, so privado."""
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Vê no privado do bot, Douglas: /apps")
+        return
+    text = delivery_files.apps_status_text()
+    # Telegram corta em 4096: manda em partes se precisar.
+    while text:
+        part, text = text[:3900], text[3900:]
+        if text:
+            cut = part.rfind("\n")
+            if cut > 0:
+                part, text = part[:cut], part[cut + 1:] + text
+        await update.message.reply_text(part)
 
 
 async def receipts_here_cmd(update: Update,
@@ -3231,6 +3268,7 @@ def main() -> None:
     app.add_handler(CommandHandler("help", help_cmd))
     app.add_handler(CommandHandler("meuspedidos", my_orders))
     app.add_handler(CommandHandler("manual", manual_dono_cmd))
+    app.add_handler(CommandHandler("apps", apps_cmd))
     app.add_handler(CommandHandler("ajudadono", manual_dono_cmd))
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("multipanel", multipanel_cmd))
@@ -3263,13 +3301,22 @@ def main() -> None:
         filters.StatusUpdate.NEW_CHAT_MEMBERS, welcome))
     app.add_handler(MessageHandler(
         filters.StatusUpdate.LEFT_CHAT_MEMBER, hide_left_member))
+    # Arquivo/video do DONO no privado = salvar pra entrega. Vem
+    # antes da IA (que tambem casa legenda/video) e so casa dono+
+    # privado, entao video de cliente continua indo pra IA.
+    _admin_id = int(ADMIN_TELEGRAM_ID) if str(
+        ADMIN_TELEGRAM_ID).isdigit() else None
+    if _admin_id:
+        app.add_handler(MessageHandler(
+            (filters.Document.ALL | filters.VIDEO)
+            & filters.ChatType.PRIVATE
+            & filters.User(user_id=_admin_id),
+            delivery_file_cmd))
     app.add_handler(MessageHandler(
         (filters.TEXT | filters.CAPTION | filters.PHOTO | filters.VIDEO)
         & ~filters.COMMAND
         & (filters.UpdateType.MESSAGE | filters.UpdateType.EDITED_MESSAGE),
         ai_reply))
-    app.add_handler(MessageHandler(
-        filters.Document.ALL | filters.VIDEO, delivery_file_cmd))
     app.add_error_handler(_on_error)
     app.add_handler(CallbackQueryHandler(on_plan_chosen))
 
