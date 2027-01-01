@@ -162,6 +162,11 @@ DEFAULT_PRODUCT_MAP = {
     "kernelcheatandroid30": 68,
     "kernelcheatproandroid1": 69, "kernelcheatproandroid7": 70,
     "kernelcheatproandroid30": 71,
+    # Jarvis Standoff 2 Android (Douglas aprovou 2027-01-01;
+    # #263 DAY US$1.46 estoque 3, #270 WEEK US$4.85, #271 2WEEK
+    # US$9.70). Gate estoque/saldo: sem estoque/saldo nao gera Pix.
+    "jarvisstandoff2android1": 263, "jarvisstandoff2android7": 270,
+    "jarvisstandoff2android15": 271,
 }
 
 
