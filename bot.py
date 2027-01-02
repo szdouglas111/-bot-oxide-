@@ -2824,6 +2824,66 @@ async def aqua_cmd(update: Update,
     await update.message.reply_text(report)
 
 
+
+def _saldo_intent(text):
+    """Pergunta natural de saldo do dono -> 'aqua'|'multipanel'|'ambos'|None."""
+    low = unicodedata.normalize("NFKD", (text or "").lower())
+    low = "".join(c for c in low if not unicodedata.combining(c))
+    if "saldo" not in low and "quanto" not in low:
+        return None
+    aqua = "aqua" in low
+    multi = "multipanel" in low or "multi panel" in low or "painel" in low
+    if aqua and multi:
+        return "ambos"
+    if aqua:
+        return "aqua"
+    if multi:
+        return "multipanel"
+    if "saldo" in low and ("fornecedor" in low or "fornecedores" in low):
+        return "ambos"
+    return None
+
+
+async def _saldo_text(which):
+    """Saldo ao vivo dos fornecedores; erro vira aviso, nunca numero chutado."""
+    hora = datetime.now(timezone(timedelta(hours=-3))).strftime("%H:%M")
+    lines = [f"💵 Saldo dos fornecedores (consultado às {hora}):"]
+    if which in ("aqua", "ambos"):
+        try:
+            valor = await asyncio.wait_for(
+                asyncio.to_thread(aqua_integration.fetch_balance), 25)
+            lines.append(f"🔌 Aqua: {valor:.2f} USDT")
+        except Exception:
+            log.exception("Falha consultando saldo Aqua")
+            lines.append("🔌 Aqua: não consegui consultar agora, tenta de novo.")
+    if which in ("multipanel", "ambos"):
+        try:
+            valor = await asyncio.wait_for(
+                asyncio.to_thread(multipanel_integration.fetch_balance), 25)
+            lines.append(f"🌐 MultiPanel: US$ {valor:.2f}")
+        except Exception:
+            log.exception("Falha consultando saldo MultiPanel")
+            lines.append(
+                "🌐 MultiPanel: não consegui consultar agora, tenta de novo.")
+    return "\n".join(lines)
+
+
+async def saldo_cmd(update: Update,
+                    context: ContextTypes.DEFAULT_TYPE) -> None:
+    """/saldo [aqua|multipanel]: saldo ao vivo. Só Douglas, só privado."""
+    if not update.effective_user or not is_admin(update.effective_user.id):
+        return
+    if update.effective_chat.type != "private":
+        await update.message.reply_text(
+            "Vê no privado do bot, Douglas, pra ninguém ver saldo.")
+        return
+    arg = (context.args[0].lower() if context.args else "")
+    which = ("aqua" if arg == "aqua"
+             else "multipanel" if arg in ("multipanel", "multi", "painel")
+             else "ambos")
+    await update.message.reply_text(await _saldo_text(which))
+
+
 async def manual_dono_cmd(update: Update,
                           context: ContextTypes.DEFAULT_TYPE) -> None:
     """Manual do dono (/manual, /ajudadono): só Douglas, só no privado."""
@@ -2999,6 +3059,16 @@ async def ai_reply(update: Update,
     # ("como adiciono o Athena?", "esqueci o comando") recebe o passo
     # a passo determinístico. Só o dono; no grupo, só o aviso pra
     # chamar no privado (comando admin não se expõe). Cliente: None.
+    # Saldo dos fornecedores: dono no privado pergunta natural
+    # ("qual é o saldo do Aqua?") e recebe o valor ao vivo, sem IA.
+    # Cliente/grupo nunca cai aqui (só admin + privado).
+    if (msg.text and msg.chat.type == "private" and update.effective_user
+            and is_admin(update.effective_user.id)):
+        _which = _saldo_intent(text_in)
+        if _which:
+            await msg.reply_text(await _saldo_text(_which))
+            _mark_ai_answered(msg)
+            return
     if msg.text and update.effective_user:
         manual = owner_manual.owner_manual_reply(
             text_in, is_admin(update.effective_user.id), msg.chat.type)
@@ -3273,6 +3343,7 @@ def main() -> None:
     app.add_handler(CommandHandler("estoque", stock_cmd))
     app.add_handler(CommandHandler("multipanel", multipanel_cmd))
     app.add_handler(CommandHandler("aqua", aqua_cmd))
+    app.add_handler(CommandHandler("saldo", saldo_cmd))
     app.add_handler(CommandHandler("addkey", addkey_cmd))
     app.add_handler(CommandHandler("removerultima", removerultima_cmd))
     app.add_handler(CommandHandler("pegar", pegar_cmd))
