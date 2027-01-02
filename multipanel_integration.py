@@ -283,6 +283,12 @@ def format_report(balance_data, products, chunk_limit=3400):
     return chunks
 
 
+def fetch_balance(client=None):
+    """Saldo ao vivo do MultiPanel -> float US$. Levanta MultiPanelError."""
+    client = client or _shared_client()
+    return float(client.balance().get("balance"))
+
+
 def fetch_report(client=None):
     """Saldo + produtos frescos (sem cache) -> pedacos de texto.
     Levanta MultiPanelError com codigo/mensagem (sem a chave)."""
