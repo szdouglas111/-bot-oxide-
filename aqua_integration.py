@@ -298,6 +298,12 @@ def _catalog_lines(snapshot):
     return lines or ["(a API nao devolveu nenhum produto)"]
 
 
+def fetch_balance(client=None):
+    """Saldo ao vivo da carteira Aqua -> float USDT. Levanta AquaError."""
+    client = client or _shared_client()
+    return float(client.me().get("balance"))
+
+
 def fetch_report(client=None):
     client = client or _shared_client()
     return format_report(client.products())
