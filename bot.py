@@ -373,7 +373,7 @@ def other_game_mod_text(mod_id: str) -> str:
             "entrega automática aqui no bot.")
     else:
         lines.append("Pagamento via Pix e entrega automática aqui no bot.")
-    if platform == "ios" and not updating:
+    if platform == "ios":
         lines.append(
             "🍎 Instalação no iPhone usa certificado GBOX/ESIGN "
             "vendido SEPARADO (botão abaixo ou seção 🍎 iPhone), "
